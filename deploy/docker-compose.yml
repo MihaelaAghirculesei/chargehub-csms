@@ -64,6 +64,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/csms
       SPRING_DATASOURCE_USERNAME: csms
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?copy deploy/.env.example to deploy/.env}
+      # The id tags DEMO-0001 to DEMO-0100 of the simulated charge points (ADR 0019).
+      SPRING_PROFILES_ACTIVE: demo
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -85,7 +87,8 @@ services:
       retries: 30
       start_period: 30s
 
-  # The Phase 2 demo: `docker compose --profile sim up` starts 100 charge points against csms.
+  # The demo: `docker compose --profile sim up` starts 100 charge points against csms, and each
+  # one charges with its own demo id tag. The sessions are short so that the demo shows them soon.
   simulator: &simulator
     profiles: [sim]
     build:
@@ -96,7 +99,12 @@ services:
     pull_policy: build
     environment: &simulator-environment
       CHARGEHUB_SIMULATOR_CENTRAL_SYSTEM: ws://csms:8080/ocpp
+      # As many as the demo id tags of csms.
       CHARGEHUB_SIMULATOR_CHARGE_POINTS_COUNT: 100
+      CHARGEHUB_SIMULATOR_SESSIONS_ID_TAG_PREFIX: DEMO-
+      CHARGEHUB_SIMULATOR_SESSIONS_DURATION: 1m
+      CHARGEHUB_SIMULATOR_SESSIONS_IDLE_TIME: 15s
+      CHARGEHUB_SIMULATOR_SESSIONS_METER_VALUE_INTERVAL: 15s
     # The charge points reconnect by themselves, but connecting before the central system is
     # ready would only fill the log with back-off messages.
     depends_on:

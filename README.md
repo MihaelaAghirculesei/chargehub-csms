@@ -67,9 +67,10 @@ The central system and 100 simulated charge points, built from the repository. T
 cp deploy/.env.example deploy/.env    # then set the passwords
 docker compose -f deploy/docker-compose.yml --profile sim up -d --build
 deploy/check-simulated-charge-points.sh    # all 100 accepted, none reconnecting for a minute
+deploy/check-demo-sessions.sh              # every charge point charged, with meter values
 ```
 
-CI runs the same check on every change.
+The charge points also charge: each one presents its own id tag, `DEMO-0001` for `SIM-0001`, and runs one short session after the other, sending meter values while it charges. The central system knows these tags because compose runs it with the `demo` profile, which adds them to the database. The normal migrations never do ([ADR 0019](docs/adr/0019-keep-demo-data-out-of-the-versioned-migrations.md)). CI runs both checks on every change.
 
 The same charge points can misbehave on purpose: with the `chaos` profile their connections drop at random, some calls arrive twice, connectors go to `Faulted` for a while and clocks run off by a few minutes (`charge-point-simulator/src/main/resources/application-chaos.yaml`).
 
