@@ -1,0 +1,4 @@
+spring:
+  flyway:
+    # Demo id tags for the compose stack, kept out of the versioned migrations (ADR 0019).
+    locations: classpath:db/migration,classpath:db/demo
