@@ -27,6 +27,7 @@ class SimulatorPropertiesTest {
     Sessions sessions =
         new Sessions(
             List.of("TAG-A", "TAG-B"),
+            null,
             Duration.ofMinutes(5),
             Duration.ofMinutes(1),
             11_000,
@@ -41,9 +42,39 @@ class SimulatorPropertiesTest {
   void chargesNowhereWithoutIdTags() {
     Sessions sessions =
         new Sessions(
-            List.of(), Duration.ofMinutes(5), Duration.ofMinutes(1), 11_000, Duration.ofMinutes(1));
+            List.of(),
+            null,
+            Duration.ofMinutes(5),
+            Duration.ofMinutes(1),
+            11_000,
+            Duration.ofMinutes(1));
 
     assertThat(sessions.plan(0)).isNull();
+  }
+
+  @Test
+  void givesEachChargePointATagNumberedLikeItself() {
+    Sessions sessions =
+        new Sessions(
+            List.of(),
+            "DEMO-",
+            Duration.ofMinutes(5),
+            Duration.ofMinutes(1),
+            11_000,
+            Duration.ofMinutes(1));
+
+    assertThat(Stream.of(0, 1, 99).map(sessions::plan))
+        .extracting(plan -> Objects.requireNonNull(plan).idTag())
+        .containsExactly("DEMO-0001", "DEMO-0002", "DEMO-0100");
+  }
+
+  @Test
+  void refusesIdTagsAndAPrefixTogether() {
+    List<String> idTags = List.of("TAG-A");
+    Duration minute = Duration.ofMinutes(1);
+
+    assertThatThrownBy(() -> new Sessions(idTags, "DEMO-", minute, minute, 11_000, minute))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test

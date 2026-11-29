@@ -55,9 +55,7 @@ record SimulatorProperties(
     }
 
     List<String> ids() {
-      return IntStream.rangeClosed(1, count)
-          .mapToObj(n -> "%s%04d".formatted(idPrefix, n))
-          .toList();
+      return IntStream.rangeClosed(1, count).mapToObj(n -> numbered(idPrefix, n)).toList();
     }
   }
 
@@ -112,6 +110,10 @@ record SimulatorProperties(
    *
    * @param idTags the simulated RFID cards, given to the charge points in turn; empty, no charge
    *     point charges. The central system accepts only the tags it knows.
+   * @param idTagPrefix instead of {@code idTags}, a tag of its own for each charge point: this
+   *     prefix and the number of the charge point, so SIM-0001 presents DEMO-0001. A tag that is
+   *     charging cannot start a second session at the same time, so a tag each lets every charge
+   *     point charge.
    * @param duration see {@link SessionPlan}
    * @param idleTime see {@link SessionPlan}
    * @param powerWatts see {@link SessionPlan}
@@ -119,6 +121,7 @@ record SimulatorProperties(
    */
   record Sessions(
       @DefaultValue List<String> idTags,
+      @Nullable String idTagPrefix,
       @DefaultValue("5m") Duration duration,
       @DefaultValue("1m") Duration idleTime,
       @DefaultValue("11000") long powerWatts,
@@ -127,19 +130,26 @@ record SimulatorProperties(
     // A wrong setting stops the simulator at startup: each charge point gets its plan there.
     Sessions {
       idTags = List.copyOf(idTags);
+      if (!idTags.isEmpty() && idTagPrefix != null) {
+        throw new IllegalArgumentException("Set either idTags or idTagPrefix, not both");
+      }
     }
 
     /** The plan of the charge point at the given position, from 0, or null when none charges. */
     @Nullable SessionPlan plan(int chargePoint) {
-      if (idTags.isEmpty()) {
+      String idTag;
+      if (idTagPrefix != null) {
+        idTag = numbered(idTagPrefix, chargePoint + 1);
+      } else if (!idTags.isEmpty()) {
+        idTag = idTags.get(chargePoint % idTags.size());
+      } else {
         return null;
       }
-      return new SessionPlan(
-          idTags.get(chargePoint % idTags.size()),
-          duration,
-          idleTime,
-          powerWatts,
-          meterValueInterval);
+      return new SessionPlan(idTag, duration, idleTime, powerWatts, meterValueInterval);
     }
+  }
+
+  private static String numbered(String prefix, int number) {
+    return "%s%04d".formatted(prefix, number);
   }
 }
