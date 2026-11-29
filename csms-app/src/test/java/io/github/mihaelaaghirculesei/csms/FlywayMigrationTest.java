@@ -32,4 +32,14 @@ class FlywayMigrationTest {
 
     assertThat(applied).hasSizeGreaterThanOrEqualTo(2).containsOnly(true);
   }
+
+  @Test
+  void addsNoDemoIdTagsWithoutTheDemoProfile() {
+    long demoTags =
+        jdbc.sql("select count(*) from id_tag where id_tag like 'DEMO-%'")
+            .query(Long.class)
+            .single();
+
+    assertThat(demoTags).isZero();
+  }
 }
