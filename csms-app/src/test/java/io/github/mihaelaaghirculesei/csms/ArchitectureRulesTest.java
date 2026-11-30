@@ -30,7 +30,7 @@ class ArchitectureRulesTest {
   void domainCodeDependsOnNoFrameworkAndNoWireFormat() {
     noClasses()
         .that()
-        .resideInAPackage(ROOT + "..domain..")
+        .resideInAnyPackage(ROOT + "..domain..", ROOT + ".shared..")
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(
