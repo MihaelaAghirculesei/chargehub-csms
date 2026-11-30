@@ -152,6 +152,21 @@ class ChargingTest {
   }
 
   @Test
+  void sendsAStartAgainAsItWasBuilt() throws InterruptedException {
+    MovingClock clock = new MovingClock();
+    Charging charging = new Charging("CP-1", PLAN, connectors, clock);
+    charging.step(link);
+    charging.step(link);
+    link.failNextCall = true;
+
+    assertThatThrownBy(() -> charging.step(link)).isInstanceOf(SessionFailedException.class);
+    clock.now = NOW.plus(Duration.ofMinutes(5));
+    charging.step(link);
+
+    assertThat(link.starts).extracting(StartTransactionRequest::timestamp).containsExactly(NOW);
+  }
+
+  @Test
   void sendsAReadingAgainAsItWasTaken() throws InterruptedException {
     MovingClock clock = new MovingClock();
     Charging charging = new Charging("CP-1", PLAN, connectors, clock);
