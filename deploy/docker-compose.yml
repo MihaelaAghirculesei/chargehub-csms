@@ -57,6 +57,7 @@ services:
       context: ..
       args:
         MODULE: csms-app
+        GRADLE_ARGS: ${IMAGE_GRADLE_ARGS:-}
     image: chargehub/csms-app:local
     # Built from the repository, never pulled: there is no such image in a registry.
     pull_policy: build
@@ -95,6 +96,7 @@ services:
       context: ..
       args:
         MODULE: charge-point-simulator
+        GRADLE_ARGS: ${IMAGE_GRADLE_ARGS:-}
     image: chargehub/charge-point-simulator:local
     pull_policy: build
     environment: &simulator-environment

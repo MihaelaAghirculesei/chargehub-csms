@@ -4,13 +4,17 @@
 
 FROM eclipse-temurin:25.0.4.1_1-jdk-noble@sha256:a9c5ddd386f629518bd500ecfabf7d1e5d32d7ffed735d5c3b1604ae92c830f4 AS build
 ARG MODULE
+# Extra Gradle options, empty by default. CI passes --offline when it has put every dependency in
+# the cache mount: a build that is online still asks the repositories about artifacts it knows to
+# be missing once that answer is a day old, and a rate limit on such a request fails the build.
+ARG GRADLE_ARGS=""
 WORKDIR /workspace
 COPY . .
 # The cache mount keeps downloaded dependencies between builds without putting them in a layer.
 # Locked, because Compose builds several modules at once: Gradle processes in separate build
 # containers cannot ask each other to release the cache, and time out waiting for its lock.
 RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
-    ./gradlew --no-daemon --quiet ":${MODULE}:bootJar" \
+    ./gradlew --no-daemon --quiet ${GRADLE_ARGS} ":${MODULE}:bootJar" \
     && java -Djarmode=tools -jar "${MODULE}/build/libs/${MODULE}.jar" \
         extract --layers --launcher --destination /extracted
 
