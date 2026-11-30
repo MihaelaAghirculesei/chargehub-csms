@@ -31,7 +31,8 @@ class SimulatorPropertiesTest {
             Duration.ofMinutes(5),
             Duration.ofMinutes(1),
             11_000,
-            Duration.ofMinutes(1));
+            Duration.ofMinutes(1),
+            false);
 
     assertThat(Stream.of(0, 1, 2).map(sessions::plan))
         .extracting(plan -> Objects.requireNonNull(plan).idTag())
@@ -47,7 +48,8 @@ class SimulatorPropertiesTest {
             Duration.ofMinutes(5),
             Duration.ofMinutes(1),
             11_000,
-            Duration.ofMinutes(1));
+            Duration.ofMinutes(1),
+            false);
 
     assertThat(sessions.plan(0)).isNull();
   }
@@ -61,7 +63,8 @@ class SimulatorPropertiesTest {
             Duration.ofMinutes(5),
             Duration.ofMinutes(1),
             11_000,
-            Duration.ofMinutes(1));
+            Duration.ofMinutes(1),
+            false);
 
     assertThat(Stream.of(0, 1, 99).map(sessions::plan))
         .extracting(plan -> Objects.requireNonNull(plan).idTag())
@@ -73,7 +76,7 @@ class SimulatorPropertiesTest {
     List<String> idTags = List.of("TAG-A");
     Duration minute = Duration.ofMinutes(1);
 
-    assertThatThrownBy(() -> new Sessions(idTags, "DEMO-", minute, minute, 11_000, minute))
+    assertThatThrownBy(() -> new Sessions(idTags, "DEMO-", minute, minute, 11_000, minute, false))
         .isInstanceOf(IllegalArgumentException.class);
   }
 

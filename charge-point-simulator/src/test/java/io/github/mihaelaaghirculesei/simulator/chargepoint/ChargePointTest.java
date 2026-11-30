@@ -296,6 +296,39 @@ class ChargePointTest {
   }
 
   @Test
+  void chargesOfflineAndSendsWhatItKeptAfterTheNextBoot() throws Exception {
+    centralSystem.answerBootsWith(300);
+    // Offline for 600 ms: the first session stops after 300 ms, the next one starts after 100 ms
+    // more, and it is still charging when the charge point is connected again.
+    run(
+        chargePoint(
+            Duration.ofMillis(300),
+            new ReconnectPolicy(Duration.ofMillis(600), Duration.ZERO, 0),
+            true));
+    actionsUntilAndWith("StatusNotification Charging");
+
+    centralSystem.disconnect();
+
+    List<Call> calls = new ArrayList<>();
+    for (int i = 0; i < 6; i++) {
+      calls.add(nextCall());
+    }
+    assertThat(calls)
+        .extracting(ChargePointTest::label)
+        .containsExactly(
+            "BootNotification",
+            "StatusNotification Charging",
+            "StopTransaction",
+            "StartTransaction",
+            "StatusNotification Finishing",
+            "StopTransaction");
+    // The central system numbers transactions from 1; the second one started offline.
+    assertThat(calls.get(2).payload().path("transactionId").intValue()).isEqualTo(1);
+    assertThat(calls.get(5).payload().path("transactionId").intValue()).isEqualTo(2);
+    assertThat(failure.get()).isNull();
+  }
+
+  @Test
   void stopsWhenItsThreadIsInterrupted() throws Exception {
     centralSystem.answerBootsWith(300);
     run();
@@ -311,16 +344,36 @@ class ChargePointTest {
 
   /** A charge point with one connector that charges for the given time, with short pauses. */
   private ChargePoint charging(Duration duration, Duration meterValueInterval) {
+    return chargePoint(duration, meterValueInterval, QUICK_RECONNECT, false);
+  }
+
+  /** The same, without readings, that charges on while offline if told so. */
+  private ChargePoint chargePoint(
+      Duration duration, ReconnectPolicy reconnect, boolean offlineTransactions) {
+    return chargePoint(duration, Duration.ofHours(1), reconnect, offlineTransactions);
+  }
+
+  private ChargePoint chargePoint(
+      Duration duration,
+      Duration meterValueInterval,
+      ReconnectPolicy reconnect,
+      boolean offlineTransactions) {
     return new ChargePoint(
         CLIENT,
         centralSystem.url(),
         "CP-TEST",
         WAIT,
-        QUICK_RECONNECT,
+        reconnect,
         FaultPolicy.NONE,
         1,
         Clock.systemUTC(),
-        new SessionPlan("SIM-TAG", duration, Duration.ofMillis(100), 11_000, meterValueInterval));
+        new SessionPlan(
+            "SIM-TAG",
+            duration,
+            Duration.ofMillis(100),
+            11_000,
+            meterValueInterval,
+            offlineTransactions));
   }
 
   /** The actions of the next calls up to the given one, each StatusNotification with its status. */
@@ -328,14 +381,17 @@ class ChargePointTest {
     List<String> actions = new ArrayList<>();
     String action;
     do {
-      Call call = nextCall();
-      action =
-          call.action().equals("StatusNotification")
-              ? call.action() + " " + call.payload().path("status").stringValue()
-              : call.action();
+      action = label(nextCall());
       actions.add(action);
     } while (!action.equals(last));
     return actions;
+  }
+
+  /** The action of a call, and for a StatusNotification its status. */
+  private static String label(Call call) {
+    return call.action().equals("StatusNotification")
+        ? call.action() + " " + call.payload().path("status").stringValue()
+        : call.action();
   }
 
   private Call nextCall() throws InterruptedException {

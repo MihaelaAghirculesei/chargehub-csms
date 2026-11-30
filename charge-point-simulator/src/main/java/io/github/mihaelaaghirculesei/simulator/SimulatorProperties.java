@@ -118,6 +118,7 @@ record SimulatorProperties(
    * @param idleTime see {@link SessionPlan}
    * @param powerWatts see {@link SessionPlan}
    * @param meterValueInterval see {@link SessionPlan}
+   * @param offlineTransactions see {@link SessionPlan}
    */
   record Sessions(
       @DefaultValue List<String> idTags,
@@ -125,7 +126,8 @@ record SimulatorProperties(
       @DefaultValue("5m") Duration duration,
       @DefaultValue("1m") Duration idleTime,
       @DefaultValue("11000") long powerWatts,
-      @DefaultValue("1m") Duration meterValueInterval) {
+      @DefaultValue("1m") Duration meterValueInterval,
+      @DefaultValue("false") boolean offlineTransactions) {
 
     // A wrong setting stops the simulator at startup: each charge point gets its plan there.
     Sessions {
@@ -145,7 +147,8 @@ record SimulatorProperties(
       } else {
         return null;
       }
-      return new SessionPlan(idTag, duration, idleTime, powerWatts, meterValueInterval);
+      return new SessionPlan(
+          idTag, duration, idleTime, powerWatts, meterValueInterval, offlineTransactions);
     }
   }
 
