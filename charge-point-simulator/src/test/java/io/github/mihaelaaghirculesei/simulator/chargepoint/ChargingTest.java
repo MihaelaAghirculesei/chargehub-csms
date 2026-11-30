@@ -34,7 +34,12 @@ class ChargingTest {
   // 11 kW for 30 minutes delivers 5500 Wh, with readings after 10 and 20 minutes.
   private static final SessionPlan PLAN =
       new SessionPlan(
-          "SIM-TAG", Duration.ofMinutes(30), Duration.ofMinutes(1), 11_000, Duration.ofMinutes(10));
+          "SIM-TAG",
+          Duration.ofMinutes(30),
+          Duration.ofMinutes(1),
+          11_000,
+          Duration.ofMinutes(10),
+          false);
 
   private final Connectors connectors = new Connectors(2);
   private final Charging charging = new Charging("CP-1", PLAN, connectors, CLOCK);
@@ -138,7 +143,8 @@ class ChargingTest {
                 Duration.ofMinutes(5),
                 Duration.ofMinutes(1),
                 11_000,
-                Duration.ofMinutes(10)),
+                Duration.ofMinutes(10),
+                false),
             connectors,
             CLOCK);
 
@@ -244,7 +250,7 @@ class ChargingTest {
   void refusesAPlanThatCannotCharge() {
     assertThatThrownBy(() ->
             new SessionPlan(
-                "", Duration.ofMinutes(1), Duration.ofMinutes(1), 1, Duration.ofMinutes(1)))
+                "", Duration.ofMinutes(1), Duration.ofMinutes(1), 1, Duration.ofMinutes(1), false))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() ->
             new SessionPlan(
@@ -252,20 +258,29 @@ class ChargingTest {
                 Duration.ofMinutes(1),
                 Duration.ofMinutes(1),
                 1,
-                Duration.ofMinutes(1)))
-        .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() ->
-            new SessionPlan("TAG", Duration.ZERO, Duration.ofMinutes(1), 1, Duration.ofMinutes(1)))
-        .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() ->
-            new SessionPlan("TAG", Duration.ofMinutes(1), Duration.ZERO, 1, Duration.ofMinutes(1)))
+                Duration.ofMinutes(1),
+                false))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() ->
             new SessionPlan(
-                "TAG", Duration.ofMinutes(1), Duration.ofMinutes(1), 0, Duration.ofMinutes(1)))
+                "TAG", Duration.ZERO, Duration.ofMinutes(1), 1, Duration.ofMinutes(1), false))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() ->
-            new SessionPlan("TAG", Duration.ofMinutes(1), Duration.ofMinutes(1), 1, Duration.ZERO))
+            new SessionPlan(
+                "TAG", Duration.ofMinutes(1), Duration.ZERO, 1, Duration.ofMinutes(1), false))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() ->
+            new SessionPlan(
+                "TAG",
+                Duration.ofMinutes(1),
+                Duration.ofMinutes(1),
+                0,
+                Duration.ofMinutes(1),
+                false))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() ->
+            new SessionPlan(
+                "TAG", Duration.ofMinutes(1), Duration.ofMinutes(1), 1, Duration.ZERO, false))
         .isInstanceOf(IllegalArgumentException.class);
   }
 

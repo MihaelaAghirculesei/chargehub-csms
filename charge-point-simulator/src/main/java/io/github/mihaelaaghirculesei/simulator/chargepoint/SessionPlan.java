@@ -11,13 +11,16 @@ import java.time.Duration;
  *     when the tag was rejected or no connector was free
  * @param powerWatts the constant power of the charging
  * @param meterValueInterval how often the energy register is sent while charging
+ * @param offlineTransactions whether the charge point charges on while it is offline, keeping the
+ *     transaction messages until it is connected again; if not, a session waits for the connection
  */
 public record SessionPlan(
     String idTag,
     Duration duration,
     Duration idleTime,
     long powerWatts,
-    Duration meterValueInterval) {
+    Duration meterValueInterval,
+    boolean offlineTransactions) {
 
   // CiString20Type in OCPP 1.6.
   private static final int ID_TAG_MAX_LENGTH = 20;

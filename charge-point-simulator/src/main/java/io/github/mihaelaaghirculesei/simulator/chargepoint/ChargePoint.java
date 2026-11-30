@@ -1,16 +1,24 @@
 package io.github.mihaelaaghirculesei.simulator.chargepoint;
 
+import io.github.mihaelaaghirculesei.ocpp.message.AuthorizationStatus;
+import io.github.mihaelaaghirculesei.ocpp.message.AuthorizeRequest;
+import io.github.mihaelaaghirculesei.ocpp.message.AuthorizeResponse;
 import io.github.mihaelaaghirculesei.ocpp.message.BootNotificationRequest;
 import io.github.mihaelaaghirculesei.ocpp.message.BootNotificationResponse;
 import io.github.mihaelaaghirculesei.ocpp.message.ChargePointStatus;
 import io.github.mihaelaaghirculesei.ocpp.message.HeartbeatResponse;
+import io.github.mihaelaaghirculesei.ocpp.message.IdTagInfo;
 import io.github.mihaelaaghirculesei.ocpp.message.RegistrationStatus;
+import io.github.mihaelaaghirculesei.ocpp.message.StartTransactionRequest;
+import io.github.mihaelaaghirculesei.ocpp.message.StartTransactionResponse;
 import io.github.mihaelaaghirculesei.ocpp.message.StatusNotificationRequest;
+import io.github.mihaelaaghirculesei.ocpp.message.StopTransactionResponse;
 import io.github.mihaelaaghirculesei.ocpp.payload.Action;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,8 +34,9 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * A simulated charge point: it boots, reports its connectors, then sends heartbeats and, when it
  * has a {@link SessionPlan}, charges. When the connection fails it connects again, like a real
- * charge point, and goes on with the charging session it was in. Not thread-safe: one thread runs
- * it.
+ * charge point, and goes on with the charging session it was in. If its plan says so, it charges on
+ * while offline and sends the transaction messages it kept after the next boot, before any new one.
+ * Not thread-safe: one thread runs it.
  */
 public final class ChargePoint {
 
@@ -55,6 +64,10 @@ public final class ChargePoint {
   private final @Nullable Charging charging;
   // Kept across connections, so a session goes on where it was.
   private @Nullable Deadline chargingStep;
+  // Present when the charge point charges on while offline.
+  private final @Nullable TransactionQueue offlineQueue;
+  // The last answer for each tag, used while offline: the Authorization Cache of OCPP 1.6.
+  private final Map<String, IdTagInfo> authorizationCache = new HashMap<>();
 
   public ChargePoint(
       HttpClient client,
@@ -102,6 +115,8 @@ public final class ChargePoint {
     this.connectors = new Connectors(connectors);
     this.clock = clock;
     this.charging = sessions == null ? null : new Charging(id, sessions, this.connectors, clock);
+    this.offlineQueue =
+        sessions != null && sessions.offlineTransactions() ? new TransactionQueue() : null;
   }
 
   public String id() {
@@ -130,7 +145,27 @@ public final class ChargePoint {
       } catch (SessionFailedException e) {
         Duration wait = reconnect.waitBefore(failedAttempts.getAndIncrement(), random);
         log.warn("Charge point {} connects again in {}: {}", id, wait, e.getMessage());
-        Thread.sleep(wait);
+        waitToConnect(wait);
+      }
+    }
+  }
+
+  /** Waits before connecting again, and charges on meanwhile if the plan says so. */
+  private void waitToConnect(Duration wait) throws InterruptedException {
+    Deadline connectAt = Deadline.after(wait);
+    Charging.Link offline = offlineLink();
+    while (true) {
+      Deadline step = chargingStep;
+      if (charging == null || offline == null || step == null) {
+        Thread.sleep(connectAt.left());
+        return;
+      }
+      Thread.sleep(Deadline.earliest(connectAt, step).left());
+      if (step.passed()) {
+        chargingStep = Deadline.after(charging.step(offline));
+      }
+      if (connectAt.passed()) {
+        return;
       }
     }
   }
@@ -143,6 +178,12 @@ public final class ChargePoint {
       failedAttempts.set(0);
       log.info("Charge point {} accepted, heartbeat every {}", id, heartbeatInterval);
       report(connection, connectors.reports(clock.instant()));
+      // Before any new transaction message, so the central system gets them in the order they
+      // happened. A failure leaves the rest queued for the next boot.
+      if (offlineQueue != null && !offlineQueue.isEmpty()) {
+        log.info("Charge point {} sends the transaction messages it kept while offline", id);
+        offlineQueue.sendAll((action, request) -> sendQueued(connection, action, request));
+      }
       Deadline heartbeat = Deadline.after(heartbeatInterval);
       Charging.Link link = link(connection);
       if (charging != null && chargingStep == null) {
@@ -204,7 +245,11 @@ public final class ChargePoint {
       @Override
       public <T> T call(Action action, Object request, Class<T> responseType)
           throws InterruptedException {
-        return ChargePoint.this.call(connection, action, request, responseType);
+        // A session that started offline knows only the provisional id of its transaction.
+        Object sent = offlineQueue == null ? request : offlineQueue.withRealId(request);
+        T answer = ChargePoint.this.call(connection, action, sent, responseType);
+        remember(request, answer);
+        return answer;
       }
 
       @Override
@@ -212,6 +257,72 @@ public final class ChargePoint {
         ChargePoint.this.report(connection, List.of(report));
       }
     };
+  }
+
+  /**
+   * How the steps go on while offline. A tag is accepted when the central system last accepted it,
+   * as OCPP 1.6 allows with its Authorization Cache; a tag it never answered for does not charge.
+   * Transaction messages wait in the queue, with an answer made up for the session to go on.
+   */
+  private Charging.@Nullable Link offlineLink() {
+    TransactionQueue queue = offlineQueue;
+    if (queue == null) {
+      return null;
+    }
+    return new Charging.Link() {
+      @Override
+      public <T> T call(Action action, Object request, Class<T> responseType) {
+        Object answer =
+            switch (request) {
+              case AuthorizeRequest authorize -> new AuthorizeResponse(cached(authorize.idTag()));
+              case StartTransactionRequest start ->
+                  new StartTransactionResponse(cached(start.idTag()), queue.start(start));
+              default -> {
+                queue.add(action, request);
+                yield action == Action.STOP_TRANSACTION
+                    ? new StopTransactionResponse(null)
+                    : JsonNodeFactory.instance.objectNode();
+              }
+            };
+        return responseType.cast(answer);
+      }
+
+      @Override
+      public void report(StatusNotificationRequest report) {
+        // Lost on purpose: the report of all connectors after the next boot carries the status.
+      }
+    };
+  }
+
+  private Object sendQueued(CsmsConnection connection, Action action, Object request)
+      throws InterruptedException {
+    Object answer =
+        switch (action) {
+          case START_TRANSACTION ->
+              call(connection, action, request, StartTransactionResponse.class);
+          case STOP_TRANSACTION -> call(connection, action, request, StopTransactionResponse.class);
+          // MeterValues.conf has no fields, so there is nothing to read from the answer.
+          default -> call(connection, action, request, ObjectNode.class);
+        };
+    remember(request, answer);
+    return answer;
+  }
+
+  private void remember(Object request, Object answer) {
+    switch (request) {
+      case AuthorizeRequest authorize when answer instanceof AuthorizeResponse authorized ->
+          authorizationCache.put(authorize.idTag(), authorized.idTagInfo());
+      case StartTransactionRequest start when answer instanceof StartTransactionResponse started ->
+          authorizationCache.put(start.idTag(), started.idTagInfo());
+      default -> {
+        // Other answers say nothing about the tag.
+      }
+    }
+  }
+
+  private IdTagInfo cached(String idTag) {
+    return authorizationCache.getOrDefault(
+        idTag, new IdTagInfo(AuthorizationStatus.INVALID, null, null));
   }
 
   private <T> T call(
