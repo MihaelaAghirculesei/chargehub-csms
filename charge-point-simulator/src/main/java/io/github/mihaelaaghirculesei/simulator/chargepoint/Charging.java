@@ -67,7 +67,9 @@ final class Charging {
   private long meterStart;
   // The charging time covered by the readings sent so far in this session.
   private Duration charged = Duration.ZERO;
-  // A reading built but not answered yet: sent again as it is, with the time it was taken.
+  // A start and a reading built but not answered yet: each is sent again as it is, with its time.
+  // The central system recognises a start sent again only when it is the same (ADR 0016).
+  private @Nullable StartTransactionRequest pendingStart;
   private @Nullable MeterValuesRequest reading;
 
   /**
@@ -134,13 +136,16 @@ final class Charging {
   }
 
   private Duration start(Link link) throws InterruptedException {
-    meterStart = connectors.register(connectorId);
+    StartTransactionRequest start = pendingStart;
+    if (start == null) {
+      meterStart = connectors.register(connectorId);
+      start =
+          new StartTransactionRequest(connectorId, plan.idTag(), meterStart, null, clock.instant());
+      pendingStart = start;
+    }
     StartTransactionResponse answer =
-        link.call(
-            Action.START_TRANSACTION,
-            new StartTransactionRequest(
-                connectorId, plan.idTag(), meterStart, null, clock.instant()),
-            StartTransactionResponse.class);
+        link.call(Action.START_TRANSACTION, start, StartTransactionResponse.class);
+    pendingStart = null;
     transactionId = answer.transactionId();
     AuthorizationStatus status = answer.idTagInfo().status();
     // The central system has opened the transaction whatever the status, so it must be stopped.
