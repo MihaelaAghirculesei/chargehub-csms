@@ -8,14 +8,16 @@ Charging Station Management System for [ChargeHub](https://github.com/MihaelaAgh
 
 ## Status
 
-A charge point connects over OCPP 1.6J and is registered when it boots. The central system stores every charging station with its connectors, keeps their status up to date and marks a station offline when it goes silent. Charging sessions are not handled yet.
+A charge point connects over OCPP 1.6J and is registered when it boots. The central system stores every charging station with its connectors, keeps their status up to date and marks a station offline when it goes silent. It authorizes id tags and records charging sessions with their meter values, also when they arrive late, twice or out of order.
 
 - **Done:**
   - Foundations: multi-module build, CI, quality gates, local infrastructure, database baseline, architecture tests.
   - OCPP 1.6J protocol layer: OCPP-J codec, validation against the official JSON schemas, the WebSocket endpoint, outbound calls matched with their answers, and an answer to every incoming call.
   - Charge point simulator: many charge points that boot, send heartbeats, report connector status and reconnect like real ones. On purpose they can drop connections, repeat calls, report `Faulted` connectors and run with a skewed clock. The central system's integration tests use it as a fixture.
   - Charging stations: registered on BootNotification and stored in PostgreSQL, with persistence kept apart from the domain model ([ADR 0014](docs/adr/0014-keep-jpa-entities-apart-from-the-domain.md)). Connector status follows the OCPP 1.6 transitions: a report that breaks them, or that is older than the last one, changes nothing and is counted and logged, while the charge point still gets its answer ([ADR 0013](docs/adr/0013-connector-status-never-refuses-a-report.md)). A station that stays silent for three heartbeat intervals is marked offline by a scheduled job that runs on one instance at a time ([ADR 0015](docs/adr/0015-postgresql-advisory-lock-for-scheduled-jobs.md)).
-- **Next:** idTag authorization and charging sessions: start and stop transactions, meter values, offline transactions.
+  - Authorization and charging sessions: id tags with their status, Authorize, StartTransaction, MeterValues and StopTransaction. Transaction ids come from the database, and a message sent again is recognised by its content and stored once ([ADR 0016](docs/adr/0016-transaction-identity-and-idempotency.md)). Each start, stop and reading keeps the time of the charge point and the time it was received, and a session whose clock drifts is flagged ([ADR 0017](docs/adr/0017-dual-timestamps-and-clock-gaps.md)). Energy registers that go backwards are found when the readings are read ([ADR 0018](docs/adr/0018-energy-registers-going-back.md)).
+  - Offline transactions: a simulated charge point that loses its connection goes on charging and sends its transaction messages in order after the next boot. The compose demo charges with demo id tags that only a `demo` profile adds ([ADR 0019](docs/adr/0019-keep-demo-data-out-of-the-versioned-migrations.md)).
+- **Next:** tariffs and charge detail records.
 
 ## Planned scope
 
@@ -33,7 +35,7 @@ A modular monolith on Spring Modulith ([ADR 0002](docs/adr/0002-modular-monolith
 | Module | Purpose |
 |---|---|
 | `ocpp-protocol` | OCPP-J codec, official OCPP 1.6 JSON schemas and validation, outbound call matching, typed messages; free of Spring |
-| `csms-app` | Spring Boot application. Spring Modulith modules: `ocpp` (WebSocket endpoint, connections, call routing) and `station` (charging stations, connector status, offline detection) |
+| `csms-app` | Spring Boot application. Spring Modulith modules: `ocpp` (WebSocket endpoint, connections, call routing), `station` (charging stations, connector status, offline detection), `authorization` (id tags, Authorize) and `session` (transactions, meter values) |
 | `charge-point-simulator` | Simulated charge points that speak OCPP only, through `ocpp-protocol` ([ADR 0010](docs/adr/0010-simulator-as-a-first-class-component.md)), one virtual thread each ([ADR 0011](docs/adr/0011-virtual-threads-for-simulated-charge-points.md)) |
 
 Module boundaries are enforced by tests: Spring Modulith verification and ArchUnit rules fail the build when one module reaches into another's internals.
@@ -120,6 +122,10 @@ Given id tags, the charge points also charge, one session after the other:
 ```
 
 The tags go to the charge points in turn, and the central system accepts only the tags it knows. A tag cannot charge at two charge points at the same time, so for many charge points `--chargehub.simulator.sessions.id-tag-prefix=DEMO-` gives each one a tag of its own: `SIM-0001` presents `DEMO-0001`. Each session authorizes the tag, starts a transaction, charges at 11 kW for 5 minutes and stops, with a pause of 1 minute before the next one (`chargehub.simulator.sessions.power-watts`, `.duration`, `.idle-time`). While charging it sends its energy register every minute (`.meter-value-interval`). The status of the connector follows the session, and its energy register only goes up.
+
+## Known limitations
+
+- Meter values are kept in one table with an index per session and time, not in monthly partitions. At the volume this project runs, the index is enough; partitions would add a job that creates them ahead of time, for a gain that shows only with years of readings.
 
 ## Out of scope
 
