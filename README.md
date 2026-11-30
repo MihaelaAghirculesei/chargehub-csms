@@ -72,7 +72,7 @@ deploy/check-demo-sessions.sh              # every charge point charged, with me
 
 The charge points also charge: each one presents its own id tag, `DEMO-0001` for `SIM-0001`, and runs one short session after the other, sending meter values while it charges. The central system knows these tags because compose runs it with the `demo` profile, which adds them to the database. The normal migrations never do ([ADR 0019](docs/adr/0019-keep-demo-data-out-of-the-versioned-migrations.md)). CI runs both checks on every change.
 
-The same charge points can misbehave on purpose: with the `chaos` profile their connections drop at random, some calls arrive twice, connectors go to `Faulted` for a while and clocks run off by a few minutes (`charge-point-simulator/src/main/resources/application-chaos.yaml`).
+The same charge points can misbehave on purpose: with the `chaos` profile their connections drop at random, some calls arrive twice, connectors go to `Faulted` for a while and clocks run off by a few minutes (`charge-point-simulator/src/main/resources/application-chaos.yaml`). A charge point that loses its connection while charging goes on charging, keeps its transaction messages and sends them in order after the next boot (`chargehub.simulator.sessions.offline-transactions`, off by default).
 
 ```bash
 docker compose -f deploy/docker-compose.yml --profile chaos up -d --build
