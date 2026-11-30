@@ -6,14 +6,34 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.mihaelaaghirculesei.simulator.SimulatorProperties.ChargePoints;
 import io.github.mihaelaaghirculesei.simulator.SimulatorProperties.Faults;
 import io.github.mihaelaaghirculesei.simulator.SimulatorProperties.Sessions;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.io.ClassPathResource;
 
 class SimulatorPropertiesTest {
+
+  // Spring ignores a key it does not know, so a misspelt setting would turn the fault off quietly.
+  @Test
+  void queuesTransactionsOfflineInTheChaosProfile() throws IOException {
+    Binder binder =
+        new Binder(
+            ConfigurationPropertySources.from(
+                new YamlPropertySourceLoader()
+                    .load("chaos", new ClassPathResource("application-chaos.yaml"))));
+
+    SimulatorProperties properties =
+        binder.bindOrCreate("chargehub.simulator", SimulatorProperties.class);
+
+    assertThat(properties.sessions().offlineTransactions()).isTrue();
+  }
 
   @Test
   void numbersTheChargePointsAfterThePrefix() {
