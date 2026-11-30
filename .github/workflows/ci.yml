@@ -81,7 +81,11 @@ jobs:
 
       # --wait returns only when every service reports healthy, so a broken healthcheck or an
       # image that does not build fails here. The sim profile includes the central system.
-      - run: |
+      - env:
+          # An exact hit means the build files are those the cache was saved for, so every
+          # dependency is in the cache mount and the image build needs no repository at all.
+          IMAGE_GRADLE_ARGS: ${{ steps.image-gradle.outputs.cache-hit == 'true' && '--offline' || '' }}
+        run: |
           cp deploy/.env.example deploy/.env
           docker compose -f deploy/docker-compose.yml --profile sim up --detach --wait --wait-timeout 900
 
