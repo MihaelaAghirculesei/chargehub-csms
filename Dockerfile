@@ -2,7 +2,7 @@
 #   docker build --build-arg MODULE=csms-app .
 # The JDK and JRE images must stay on the same Java version.
 
-FROM eclipse-temurin:25.0.4.1_1-jdk-noble@sha256:a9c5ddd386f629518bd500ecfabf7d1e5d32d7ffed735d5c3b1604ae92c830f4 AS build
+FROM eclipse-temurin:25.0.5_8-jdk-noble@sha256:3c35c595580ae3342eb34e5832e8e516ded8e767efa4a5fe61b8644d44847b8e AS build
 ARG MODULE
 # Extra Gradle options, empty by default. CI passes --offline when it has put every dependency in
 # the cache mount: a build that is online still asks the repositories about artifacts it knows to
@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
     && java -Djarmode=tools -jar "${MODULE}/build/libs/${MODULE}.jar" \
         extract --layers --launcher --destination /extracted
 
-FROM eclipse-temurin:25.0.4.1_1-jre-noble@sha256:ce8543ddd3070ccbeaac2106a74c9387ddeb8d47a1c43348345715c1ef245c7f
+FROM eclipse-temurin:25.0.5_8-jre-noble@sha256:23481dc33a759b79d62814ceb1ec27a0d1a84da9d7aab0609577427176fbb1b7
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
 WORKDIR /app
 # Ordered from the least to the most often changed, so a code change rebuilds only the last layer.
