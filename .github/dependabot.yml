@@ -53,6 +53,10 @@ updates:
       # 3.0.7 needs Jackson 3.2. Remove this when Spring Boot moves to Jackson 3.2 (docs/adr/0006).
       - dependency-name: "com.networknt:json-schema-validator"
         versions: [">= 3.0.7"]
+      # 3.2.1 is built on Spring Boot 4.2 and pulls some Boot 4.2 modules in next to the 4.1 ones,
+      # which stops the application from starting. Remove this with the move to Spring Boot 4.2.
+      - dependency-name: "org.springdoc*"
+        versions: [">= 3.2.1"]
       # ocpp-protocol stays on JUnit 5 until the move is planned in #43.
       - dependency-name: "org.junit*"
         update-types: ["version-update:semver-major"]
