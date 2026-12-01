@@ -25,3 +25,4 @@ Why the project looks the way it does. How these records work is described in
 | [0018](0018-energy-registers-going-back.md) | Find energy registers that go backwards when they are read, not when they are stored | Accepted |
 | [0019](0019-keep-demo-data-out-of-the-versioned-migrations.md) | Keep demo data out of the versioned migrations | Accepted |
 | [0020](0020-represent-money-as-whole-cents-and-round-once.md) | Represent money as whole cents and round once | Accepted |
+| [0021](0021-price-sessions-with-an-ocpi-time-of-use-tariff.md) | Price sessions with a time-of-use tariff modelled on OCPI 2.2.1 | Accepted |
