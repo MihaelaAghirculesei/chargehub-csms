@@ -6,7 +6,7 @@ errorprone = "2.52.0"
 errorprone-plugin = "5.1.1"
 nullaway = "0.14.3"
 jacoco = "0.8.16"
-springdoc = "3.2.0"
+springdoc = "3.2.1"
 # Must equal the Jackson 3 version managed by the Spring Boot BOM; verifyJacksonAlignment checks it.
 # See docs/adr/0006.
 jackson = "3.1.8"
