@@ -65,7 +65,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/csms
       SPRING_DATASOURCE_USERNAME: csms
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?copy deploy/.env.example to deploy/.env}
-      # The id tags DEMO-0001 to DEMO-0100 of the simulated charge points (ADR 0019).
+      # The id tags DEMO-0001 to DEMO-0100 of the simulated charge points and a default tariff
+      # (ADR 0019).
       SPRING_PROFILES_ACTIVE: demo
     ports:
       - "127.0.0.1:8080:8080"

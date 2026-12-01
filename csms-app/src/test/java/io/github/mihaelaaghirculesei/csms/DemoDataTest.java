@@ -2,6 +2,10 @@ package io.github.mihaelaaghirculesei.csms;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mihaelaaghirculesei.csms.tariff.domain.EnergyCurve;
+import io.github.mihaelaaghirculesei.csms.tariff.domain.Tariff;
+import io.github.mihaelaaghirculesei.csms.tariff.domain.TariffRepository;
+import java.time.Instant;
 import java.util.List;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
@@ -17,10 +21,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest
 @ActiveProfiles("demo")
-class DemoIdTagsTest {
+class DemoDataTest {
 
   @Autowired private JdbcClient jdbc;
   @Autowired private Flyway flyway;
+  @Autowired private TariffRepository tariffs;
 
   @Test
   void addsAnAcceptedTagForEachSimulatedChargePoint() {
@@ -30,6 +35,16 @@ class DemoIdTagsTest {
             .list();
 
     assertThat(tags).hasSize(100).startsWith("DEMO-0001").endsWith("DEMO-0100");
+  }
+
+  @Test
+  void addsADefaultTariffWithCheaperEnergyAtNight() {
+    // 23:00 and 13:00 in Berlin, an hour of 10 kWh each: 2.90 or 3.90 for energy, plus 1.00.
+    Instant night = Instant.parse("2026-12-01T22:00:00Z");
+    Instant day = Instant.parse("2026-12-01T12:00:00Z");
+
+    assertThat(centsForTenKilowattHours("SIM-0001", night)).isEqualTo(390);
+    assertThat(centsForTenKilowattHours("SIM-0100", day)).isEqualTo(490);
   }
 
   @AfterEach
@@ -50,15 +65,34 @@ class DemoIdTagsTest {
                 .single())
         .isEqualTo("BLOCKED");
     assertThat(
+            jdbc.sql(
+                    """
+                    select (select count(*) from tariff) || '/'
+                        || (select count(*) from tariff_element) || '/'
+                        || (select count(*) from price_component)
+                    """)
+                .query(String.class)
+                .single())
+        .isEqualTo("1/2/3");
+    assertThat(
             jdbc.sql("select count(*) from flyway_schema_history where version is null")
                 .query(Long.class)
                 .single())
         .isZero();
   }
 
+  private long centsForTenKilowattHours(String stationId, Instant startedAt) {
+    Instant stoppedAt = startedAt.plusSeconds(3600);
+    Tariff tariff = tariffs.findInForce(stationId, startedAt).orElseThrow();
+    return tariff
+        .price(startedAt, stoppedAt, EnergyCurve.of(startedAt, 0, List.of(), stoppedAt, 10_000))
+        .total()
+        .cents();
+  }
+
   /**
-   * A database of its own: the demo tags must not reach the container the other tests share, where
-   * a test checks that there are none without the demo profile.
+   * A database of its own: the demo data must not reach the container the other tests share, where
+   * a test checks that there is none without the demo profile.
    */
   @TestConfiguration(proxyBeanMethods = false)
   static class DemoDatabase {

@@ -42,4 +42,12 @@ class FlywayMigrationTest {
 
     assertThat(demoTags).isZero();
   }
+
+  @Test
+  void addsNoDemoTariffWithoutTheDemoProfile() {
+    long demoTariffs =
+        jdbc.sql("select count(*) from tariff where id like 'DEMO-%'").query(Long.class).single();
+
+    assertThat(demoTariffs).isZero();
+  }
 }
