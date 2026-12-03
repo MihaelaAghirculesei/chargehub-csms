@@ -18,6 +18,9 @@ dependencies {
     implementation(libs.spring.boot.starter.websocket)
     implementation(libs.spring.boot.starter.data.jpa)
     implementation(libs.spring.boot.starter.flyway)
+    implementation(platform(libs.spring.modulith.bom))
+    // Stores module events with the transaction that raises them, see docs/adr/0022.
+    implementation(libs.spring.modulith.starter.jdbc)
     // Brings Jackson 2 through swagger-core; allowed only there, see docs/adr/0005.
     implementation(libs.springdoc.openapi.starter.webmvc.ui)
     implementation(libs.jspecify)
@@ -26,7 +29,6 @@ dependencies {
     runtimeOnly(libs.postgresql)
 
     testImplementation(libs.spring.boot.starter.webmvc.test)
-    testImplementation(platform(libs.spring.modulith.bom))
     testImplementation(libs.spring.modulith.starter.test)
     // ArchUnit core inside Jupiter tests: the archunit-junit5 engine is built on JUnit Platform 1.x.
     testImplementation(libs.archunit)
