@@ -26,3 +26,4 @@ Why the project looks the way it does. How these records work is described in
 | [0019](0019-keep-demo-data-out-of-the-versioned-migrations.md) | Keep demo data out of the versioned migrations | Accepted |
 | [0020](0020-represent-money-as-whole-cents-and-round-once.md) | Represent money as whole cents and round once | Accepted |
 | [0021](0021-price-sessions-with-an-ocpi-time-of-use-tariff.md) | Price sessions with a time-of-use tariff modelled on OCPI 2.2.1 | Accepted |
+| [0022](0022-deliver-module-events-through-the-event-publication-registry.md) | Deliver events between modules through the event publication registry | Accepted |
