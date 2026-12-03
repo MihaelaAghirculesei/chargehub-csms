@@ -15,6 +15,14 @@ spring:
         jdbc:
           # Instants are written in UTC whatever the JVM default time zone is.
           time_zone: UTC
+  modulith:
+    events:
+      # An event a listener has not completed, because the application stopped or the listener
+      # failed, is delivered again at the next start (docs/adr/0022).
+      republish-outstanding-events-on-restart: true
+      # A completed publication has served its purpose; deleting it keeps the table to the
+      # outstanding ones.
+      completion-mode: delete
 
 logging:
   structured:
