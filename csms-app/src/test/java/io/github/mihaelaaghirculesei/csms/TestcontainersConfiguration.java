@@ -1,29 +1,53 @@
 package io.github.mihaelaaghirculesei.csms;
 
+import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * One PostgreSQL container for the whole test run. Each distinct Spring test context gets this
- * bean, but they all share the same static container instead of starting one each.
+ * One PostgreSQL container for the whole test run. Each distinct Spring test context connects to
+ * this same container instead of starting one each.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
 
   // Every cached context keeps its own connection pool open on this one server, so the default
   // limit of 100 connections runs out as test contexts are added.
+  // Not a bean: Spring Boot closes a container bean with the context that holds it, so the first
+  // context to close would stop the database of all the others. Testcontainers removes it when the
+  // JVM exits.
   private static final PostgreSQLContainer POSTGRES =
       new PostgreSQLContainer(byDigest(DockerCompose.image("postgres")))
           .withCommand("postgres", "-c", "fsync=off", "-c", "max_connections=500");
 
-  // No destroy method: closing one cached context must not stop the container for the others.
-  // Testcontainers removes it when the JVM exits.
-  @Bean(destroyMethod = "")
-  @ServiceConnection
-  PostgreSQLContainer postgres() {
+  static {
+    POSTGRES.start();
+  }
+
+  @Bean
+  JdbcConnectionDetails sharedPostgres() {
+    return new JdbcConnectionDetails() {
+      @Override
+      public String getUsername() {
+        return POSTGRES.getUsername();
+      }
+
+      @Override
+      public String getPassword() {
+        return POSTGRES.getPassword();
+      }
+
+      @Override
+      public String getJdbcUrl() {
+        return POSTGRES.getJdbcUrl();
+      }
+    };
+  }
+
+  /** The shared container, for a test that starts an application of its own on it. */
+  public static PostgreSQLContainer postgres() {
     return POSTGRES;
   }
 
