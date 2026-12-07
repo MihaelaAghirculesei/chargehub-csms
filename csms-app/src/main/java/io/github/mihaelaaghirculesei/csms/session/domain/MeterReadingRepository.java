@@ -1,5 +1,6 @@
 package io.github.mihaelaaghirculesei.csms.session.domain;
 
+import io.github.mihaelaaghirculesei.csms.session.RegisterReading;
 import java.util.List;
 
 /** Where the readings of sessions are kept. Readings are only ever added. */
@@ -13,4 +14,11 @@ public interface MeterReadingRepository {
    *     reading can go back itself, or make the reading after it by station time go back
    */
   List<RegisterDrop> addAll(int transactionId, List<MeterReading> readings);
+
+  /**
+   * The readings of the energy register of the whole connector in a session, by station time. A
+   * reading for one phase, for another location or in signed format is left out, and so is a second
+   * reading at the same time.
+   */
+  List<RegisterReading> registerReadings(int transactionId);
 }
