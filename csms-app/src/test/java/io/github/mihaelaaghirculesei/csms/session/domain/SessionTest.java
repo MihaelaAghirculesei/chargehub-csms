@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mihaelaaghirculesei.csms.authorization.Authorization.Status;
+import io.github.mihaelaaghirculesei.csms.session.RegisterReading;
 import io.github.mihaelaaghirculesei.csms.session.SessionCompleted;
 import io.github.mihaelaaghirculesei.csms.session.SessionStarted;
 import io.github.mihaelaaghirculesei.csms.session.StopReason;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -144,10 +146,12 @@ class SessionTest {
 
   @Test
   void describesTheWholeSessionInItsCompletedEvent() {
+    List<RegisterReading> readings = List.of(new RegisterReading(STARTED_AT.plusSeconds(60), 1500));
+
     assertThat(
             Session.open(7, START, Status.ACCEPTED, false, ClockGap.ON_TIME)
                 .close(STOP, ClockGap.ON_TIME)
-                .completed())
+                .completed(readings))
         .isEqualTo(
             new SessionCompleted(
                 7,
@@ -159,13 +163,14 @@ class SessionTest {
                 9200,
                 STARTED_AT,
                 STOPPED_AT,
-                StopReason.EV_DISCONNECTED));
+                StopReason.EV_DISCONNECTED,
+                readings));
   }
 
   @Test
   void anOpenSessionHasNoCompletedEvent() {
     Session open = Session.open(7, START, Status.ACCEPTED, false, ClockGap.ON_TIME);
 
-    assertThatThrownBy(open::completed).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> open.completed(List.of())).isInstanceOf(IllegalStateException.class);
   }
 }
