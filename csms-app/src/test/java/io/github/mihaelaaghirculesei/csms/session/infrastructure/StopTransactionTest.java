@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mihaelaaghirculesei.csms.TestcontainersConfiguration;
 import io.github.mihaelaaghirculesei.csms.ocpp.infrastructure.TestChargePoint;
+import io.github.mihaelaaghirculesei.csms.session.RegisterReading;
 import io.github.mihaelaaghirculesei.csms.session.SessionCompleted;
 import io.github.mihaelaaghirculesei.csms.session.StopReason;
 import java.time.Duration;
@@ -78,7 +79,8 @@ class StopTransactionTest {
                   9200,
                   Instant.parse(STARTED_AT),
                   Instant.parse(STOPPED_AT),
-                  StopReason.REMOTE));
+                  StopReason.REMOTE,
+                  List.of()));
     }
   }
 
@@ -192,6 +194,29 @@ class StopTransactionTest {
     }
   }
 
+  @Test
+  void publishesTheEnergyRegisterStoredUpToTheStop() throws Exception {
+    insertTag("STOP-REGISTER", "ACCEPTED");
+
+    try (TestChargePoint chargePoint = new TestChargePoint(port, "CP-STOP-REGISTER")) {
+      int transactionId = start(chargePoint, "STOP-REGISTER");
+      call(chargePoint, "2", meterValues(transactionId, "2026-11-24T10:20:00Z", "3000"));
+      call(
+          chargePoint,
+          "3",
+          stop(
+              transactionId,
+              ",\"transactionData\":[{\"timestamp\":\"2026-11-24T10:40:00Z\","
+                  + "\"sampledValue\":[{\"value\":\"6\",\"unit\":\"kWh\"},"
+                  + "{\"value\":\"2900\",\"phase\":\"L1\"}]}]"));
+
+      assertThat(stops.of("CP-STOP-REGISTER").getFirst().readings())
+          .containsExactly(
+              new RegisterReading(Instant.parse("2026-11-24T10:20:00Z"), 3000),
+              new RegisterReading(Instant.parse("2026-11-24T10:40:00Z"), 6000));
+    }
+  }
+
   /**
    * Two stops handled at the same moment. The version of the session lets one commit; the other
    * either fails, and its charge point resends it, or sees the session already stopped.
@@ -262,6 +287,16 @@ class StopTransactionTest {
         + "\",\"meterStart\":1200,\"timestamp\":\""
         + STARTED_AT
         + "\"}";
+  }
+
+  private static String meterValues(int transactionId, String timestamp, String wattHours) {
+    return "\"MeterValues\",{\"connectorId\":1,\"transactionId\":"
+        + transactionId
+        + ",\"meterValue\":[{\"timestamp\":\""
+        + timestamp
+        + "\",\"sampledValue\":[{\"value\":\""
+        + wattHours
+        + "\"}]}]}";
   }
 
   private static String stop(int transactionId, String optionalFields) {

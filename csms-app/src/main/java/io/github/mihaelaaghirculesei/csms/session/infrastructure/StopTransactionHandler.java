@@ -102,7 +102,7 @@ class StopTransactionHandler implements ActionHandler {
             chargePointId,
             transactionId);
       }
-      events.publishEvent(session.completed());
+      events.publishEvent(session.completed(readings.registerReadings(transactionId)));
       ClockGaps.report(gap, chargePointId, transactionId, "stop", stop.stoppedAt(), receivedAt);
       if (session.meterStopBelowStart()) {
         log.atWarn()
