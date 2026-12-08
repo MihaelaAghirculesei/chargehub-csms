@@ -8,7 +8,7 @@ Charging Station Management System for [ChargeHub](https://github.com/MihaelaAgh
 
 ## Status
 
-A charge point connects over OCPP 1.6J and is registered when it boots. The central system stores every charging station with its connectors, keeps their status up to date and marks a station offline when it goes silent. It authorizes id tags and records charging sessions with their meter values, also when they arrive late, twice or out of order.
+A charge point connects over OCPP 1.6J and is registered when it boots. The central system stores every charging station with its connectors, keeps their status up to date and marks a station offline when it goes silent. It authorizes id tags and records charging sessions with their meter values, also when they arrive late, twice or out of order. Each completed session is priced with a time-of-use tariff and gets one charge detail record with VAT.
 
 - **Done:**
   - Foundations: multi-module build, CI, quality gates, local infrastructure, database baseline, architecture tests.
@@ -17,7 +17,8 @@ A charge point connects over OCPP 1.6J and is registered when it boots. The cent
   - Charging stations: registered on BootNotification and stored in PostgreSQL, with persistence kept apart from the domain model ([ADR 0014](docs/adr/0014-keep-jpa-entities-apart-from-the-domain.md)). Connector status follows the OCPP 1.6 transitions: a report that breaks them, or that is older than the last one, changes nothing and is counted and logged, while the charge point still gets its answer ([ADR 0013](docs/adr/0013-connector-status-never-refuses-a-report.md)). A station that stays silent for three heartbeat intervals is marked offline by a scheduled job that runs on one instance at a time ([ADR 0015](docs/adr/0015-postgresql-advisory-lock-for-scheduled-jobs.md)).
   - Authorization and charging sessions: id tags with their status, Authorize, StartTransaction, MeterValues and StopTransaction. Transaction ids come from the database, and a message sent again is recognised by its content and stored once ([ADR 0016](docs/adr/0016-transaction-identity-and-idempotency.md)). Each start, stop and reading keeps the time of the charge point and the time it was received, and a session whose clock drifts is flagged ([ADR 0017](docs/adr/0017-dual-timestamps-and-clock-gaps.md)). Energy registers that go backwards are found when the readings are read ([ADR 0018](docs/adr/0018-energy-registers-going-back.md)).
   - Offline transactions: a simulated charge point that loses its connection goes on charging and sends its transaction messages in order after the next boot. The compose demo charges with demo id tags that only a `demo` profile adds ([ADR 0019](docs/adr/0019-keep-demo-data-out-of-the-versioned-migrations.md)).
-- **Next:** tariffs and charge detail records.
+  - Tariffs and charge detail records: money is held as whole cents and rounded once ([ADR 0020](docs/adr/0020-represent-money-as-whole-cents-and-round-once.md)). A tariff modelled on OCPI 2.2.1 prices energy, time and a fee per session, with bands by time of day and day of week, and splits the energy of a session by its register readings ([ADR 0021](docs/adr/0021-price-sessions-with-an-ocpi-time-of-use-tariff.md)). Events between modules go through an outbox in PostgreSQL, so none is lost when the application stops ([ADR 0022](docs/adr/0022-deliver-module-events-through-the-event-publication-registry.md)). Every accepted session gets exactly one charge detail record, with VAT computed once on the total ([ADR 0023](docs/adr/0023-issue-one-charge-detail-record-per-completed-session.md)).
+- **Next:** payment with pre-authorization and capture.
 
 ## Planned scope
 
@@ -35,7 +36,7 @@ A modular monolith on Spring Modulith ([ADR 0002](docs/adr/0002-modular-monolith
 | Module | Purpose |
 |---|---|
 | `ocpp-protocol` | OCPP-J codec, official OCPP 1.6 JSON schemas and validation, outbound call matching, typed messages; free of Spring |
-| `csms-app` | Spring Boot application. Spring Modulith modules: `ocpp` (WebSocket endpoint, connections, call routing), `station` (charging stations, connector status, offline detection), `authorization` (id tags, Authorize) and `session` (transactions, meter values) |
+| `csms-app` | Spring Boot application. Spring Modulith modules: `ocpp` (WebSocket endpoint, connections, call routing), `station` (charging stations, connector status, offline detection), `authorization` (id tags, Authorize), `session` (transactions, meter values), `tariff` (tariffs, pricing of a session) and `billing` (charge detail records) |
 | `charge-point-simulator` | Simulated charge points that speak OCPP only, through `ocpp-protocol` ([ADR 0010](docs/adr/0010-simulator-as-a-first-class-component.md)), one virtual thread each ([ADR 0011](docs/adr/0011-virtual-threads-for-simulated-charge-points.md)) |
 
 Module boundaries are enforced by tests: Spring Modulith verification and ArchUnit rules fail the build when one module reaches into another's internals.
@@ -131,7 +132,7 @@ The tags go to the charge points in turn, and the central system accepts only th
 
 - OCPP 2.0.1: the protocol sits behind its own module, so it can be added later ([ADR 0003](docs/adr/0003-ocpp-1-6j-as-first-protocol-version.md))
 - Full OCPI roaming
-- Signed meter values (Eichrecht)
+- Calibration law (Eichrecht): signed meter values are stored unchanged but not verified, and prices use only plain readings ([ADR 0024](docs/adr/0024-leave-calibration-law-out-of-scope.md))
 - Kubernetes and Kafka
 
 ## License
