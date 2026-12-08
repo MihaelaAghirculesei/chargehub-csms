@@ -1,5 +1,6 @@
 package io.github.mihaelaaghirculesei.csms.session.infrastructure;
 
+import io.github.mihaelaaghirculesei.csms.session.RegisterReading;
 import io.github.mihaelaaghirculesei.csms.session.domain.MeterReading;
 import io.github.mihaelaaghirculesei.csms.session.domain.MeterReadingRepository;
 import io.github.mihaelaaghirculesei.csms.session.domain.RegisterDrop;
@@ -42,6 +43,17 @@ class JdbcMeterReadingRepository implements MeterReadingRepository {
       order by sampled_at, id
       """;
 
+  // Meter start and meter stop count the whole connector at its outlet, so only readings of that
+  // register continue them. Two readings at the same time differ only in context, such as a
+  // periodic sample taken at the stop: the first one stored is kept.
+  private static final String REGISTER =
+      """
+      select distinct on (sampled_at) sampled_at, floor(energy_wh)::bigint as energy_wh
+      from energy_register_reading
+      where transaction_id = ? and phase is null and location = 'Outlet'
+      order by sampled_at, id
+      """;
+
   private final JdbcClient jdbc;
 
   JdbcMeterReadingRepository(JdbcClient jdbc) {
@@ -80,6 +92,17 @@ class JdbcMeterReadingRepository implements MeterReadingRepository {
                 row.getString("phase"),
                 row.getBigDecimal("energy_wh"),
                 row.getBigDecimal("previous_wh")))
+        .list();
+  }
+
+  @Override
+  public List<RegisterReading> registerReadings(int transactionId) {
+    return jdbc.sql(REGISTER)
+        .param(transactionId)
+        .query((row, rowNumber) ->
+            new RegisterReading(
+                row.getObject("sampled_at", OffsetDateTime.class).toInstant(),
+                row.getLong("energy_wh")))
         .list();
   }
 

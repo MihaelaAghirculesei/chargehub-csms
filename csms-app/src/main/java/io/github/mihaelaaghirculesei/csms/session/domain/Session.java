@@ -1,8 +1,10 @@
 package io.github.mihaelaaghirculesei.csms.session.domain;
 
 import io.github.mihaelaaghirculesei.csms.authorization.Authorization;
+import io.github.mihaelaaghirculesei.csms.session.RegisterReading;
 import io.github.mihaelaaghirculesei.csms.session.SessionCompleted;
 import io.github.mihaelaaghirculesei.csms.session.SessionStarted;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -89,9 +91,10 @@ public record Session(
   /**
    * The event for a stopped session.
    *
+   * @param readings the energy register readings stored for the session
    * @throws IllegalStateException while the session is open
    */
-  public SessionCompleted completed() {
+  public SessionCompleted completed(List<RegisterReading> readings) {
     SessionStop stopped = stop;
     if (stopped == null) {
       throw new IllegalStateException("Transaction " + transactionId + " is still open");
@@ -106,6 +109,7 @@ public record Session(
         stopped.meterStop(),
         start.startedAt(),
         stopped.stoppedAt(),
-        stopped.reason());
+        stopped.reason(),
+        readings);
   }
 }

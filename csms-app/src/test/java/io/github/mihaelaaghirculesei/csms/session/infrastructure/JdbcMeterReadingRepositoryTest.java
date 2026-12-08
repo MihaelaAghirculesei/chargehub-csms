@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mihaelaaghirculesei.csms.TestcontainersConfiguration;
 import io.github.mihaelaaghirculesei.csms.authorization.Authorization.Status;
+import io.github.mihaelaaghirculesei.csms.session.RegisterReading;
 import io.github.mihaelaaghirculesei.csms.session.domain.ClockGap;
 import io.github.mihaelaaghirculesei.csms.session.domain.MeterReading;
 import io.github.mihaelaaghirculesei.csms.session.domain.MeterReadingRepository;
@@ -173,6 +174,31 @@ class JdbcMeterReadingRepositoryTest {
   }
 
   @Test
+  void readsTheEnergyRegisterOfTheWholeConnectorInTimeOrder() {
+    int transactionId = session("METER-REGISTER");
+    int other = session("METER-REGISTER-OTHER");
+    readings.addAll(other, List.of(energy(1, "9999")));
+    readings.addAll(
+        transactionId,
+        List.of(
+            energy(3, "1600"),
+            MeterReading.of(at(2), at(2), "1.5505", null, "kWh", null, null, null, null),
+            MeterReading.of(at(1), at(1), "1500", null, null, null, "Sample.Clock", null, null),
+            energy(1, "1400"),
+            MeterReading.of(at(1), at(1), "700", null, null, "L1", null, null, null),
+            MeterReading.of(at(1), at(1), "1300", null, null, null, null, "Inlet", null),
+            MeterReading.of(
+                at(1), at(1), "7.4", "Power.Active.Import", "kW", null, null, null, null),
+            MeterReading.of(at(4), at(4), "AB12", null, null, null, null, null, "SignedData")));
+
+    assertThat(readings.registerReadings(transactionId))
+        .containsExactly(
+            new RegisterReading(at(1), 1500),
+            new RegisterReading(at(2), 1550),
+            new RegisterReading(at(3), 1600));
+  }
+
+  @Test
   void refusesReadingsForAnUnknownSession() {
     List<MeterReading> orphan =
         List.of(MeterReading.of(T0, T0, "1", null, null, null, null, null, null));
@@ -182,8 +208,11 @@ class JdbcMeterReadingRepositoryTest {
   }
 
   private static MeterReading energy(int minute, String value) {
-    Instant sampledAt = T0.plusSeconds(60L * minute);
-    return MeterReading.of(sampledAt, sampledAt, value, null, null, null, null, null, null);
+    return MeterReading.of(at(minute), at(minute), value, null, null, null, null, null, null);
+  }
+
+  private static Instant at(int minute) {
+    return T0.plusSeconds(60L * minute);
   }
 
   private int session(String idTag) {
