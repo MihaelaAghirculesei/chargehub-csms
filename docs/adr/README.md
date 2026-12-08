@@ -28,3 +28,4 @@ Why the project looks the way it does. How these records work is described in
 | [0021](0021-price-sessions-with-an-ocpi-time-of-use-tariff.md) | Price sessions with a time-of-use tariff modelled on OCPI 2.2.1 | Accepted |
 | [0022](0022-deliver-module-events-through-the-event-publication-registry.md) | Deliver events between modules through the event publication registry | Accepted |
 | [0023](0023-issue-one-charge-detail-record-per-completed-session.md) | Issue one charge detail record per completed session | Accepted |
+| [0024](0024-leave-calibration-law-out-of-scope.md) | Leave calibration law out of scope, and keep signed meter values | Accepted |
