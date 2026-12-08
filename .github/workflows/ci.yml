@@ -105,7 +105,7 @@ jobs:
       - name: 100 simulated charge points stay connected
         run: deploy/check-simulated-charge-points.sh 100 60
 
-      - name: Every simulated charge point records a charging session
+      - name: Every simulated charge point records a charging session and its record
         run: deploy/check-demo-sessions.sh 100 300
 
       - if: ${{ failure() }}
