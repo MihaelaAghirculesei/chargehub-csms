@@ -198,6 +198,30 @@ class JdbcMeterReadingRepositoryTest {
             new RegisterReading(at(3), 1600));
   }
 
+  /** Calibration law needs the signed value byte for byte, see docs/adr/0024. */
+  @Test
+  void keepsASignedValueAsItArrived() {
+    int transactionId = session("METER-SIGNED");
+    String ocmf =
+        "OCMF|{\"FV\":\"1.0\",\"GI\":\"SIM\",\"RD\":[{\"TM\":\"2026-11-24T10:00:00,000+0000 S\","
+            + "\"RV\":1.5,\"RU\":\"kWh\",\"ST\":\"G\"}]}|{\"SA\":\"ECDSA-secp256r1-SHA256\","
+            + "\"SD\":\""
+            + "30".repeat(200)
+            + "\"}";
+
+    readings.addAll(
+        transactionId,
+        List.of(MeterReading.of(T0, T0, ocmf, null, null, null, null, null, "SignedData")));
+
+    assertThat(rowsOf(transactionId))
+        .singleElement()
+        .satisfies(row -> {
+          assertThat(row.get("value")).isEqualTo(ocmf);
+          assertThat(row.get("format")).isEqualTo("SignedData");
+        });
+    assertThat(readings.registerReadings(transactionId)).isEmpty();
+  }
+
   @Test
   void refusesReadingsForAnUnknownSession() {
     List<MeterReading> orphan =
