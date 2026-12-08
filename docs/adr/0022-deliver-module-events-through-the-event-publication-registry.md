@@ -25,7 +25,7 @@ then roll back a stop that the charge point already has an answer for.
 2. **A message broker such as Kafka or RabbitMQ.** Survives crashes, but the commit of the stop
    and the send to the broker are still two writes that can be split by a crash, so an outbox in
    the database would be needed anyway. It also adds a system to run and monitor. Not needed at
-   the volume of this project; ADR 0024 will record the measured point where it would be.
+   the volume of this project; a later ADR will record the measured point where it would be.
 3. **A transactional outbox in PostgreSQL, through the event publication registry of Spring
    Modulith.** Chosen.
 
