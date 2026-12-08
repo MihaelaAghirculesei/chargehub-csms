@@ -23,6 +23,8 @@ dependencies {
     implementation(libs.spring.modulith.starter.jdbc)
     // Brings Jackson 2 through swagger-core; allowed only there, see docs/adr/0005.
     implementation(libs.springdoc.openapi.starter.webmvc.ui)
+    // Uses Gson, not Jackson, so it does not touch the Jackson 3 alignment of docs/adr/0006.
+    implementation(libs.stripe.java)
     implementation(libs.jspecify)
     // Without it Flyway fails with "Unsupported Database: PostgreSQL 18".
     runtimeOnly(libs.flyway.database.postgresql)
