@@ -1,0 +1,91 @@
+package io.github.mihaelaaghirculesei.csms.payment.infrastructure;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.mihaelaaghirculesei.csms.TestcontainersConfiguration;
+import io.github.mihaelaaghirculesei.csms.payment.domain.Authorization;
+import io.github.mihaelaaghirculesei.csms.payment.domain.SessionPayment;
+import io.github.mihaelaaghirculesei.csms.payment.domain.SessionPaymentRepository;
+import io.github.mihaelaaghirculesei.csms.shared.Money;
+import java.time.Instant;
+import java.util.Currency;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+@SpringBootTest
+@Import(TestcontainersConfiguration.class)
+class JdbcSessionPaymentRepositoryTest {
+
+  private static final Money HOLD = new Money(5_000, Currency.getInstance("EUR"));
+  private static final Instant AT = Instant.parse("2026-12-08T10:00:00Z");
+  // Far from the ids the database gives to sessions of other tests in the shared context.
+  private static final AtomicInteger TRANSACTION_IDS = new AtomicInteger(920_000);
+
+  @Autowired private SessionPaymentRepository payments;
+  @Autowired private JdbcClient jdbc;
+
+  @Test
+  void storesAnAuthorizedPayment() {
+    int transactionId = TRANSACTION_IDS.incrementAndGet();
+
+    assertThat(payments.add(authorized(transactionId, "pi_first"))).isTrue();
+
+    assertThat(row(transactionId))
+        .isEqualTo(
+            Map.of(
+                "status", "AUTHORIZED",
+                "currency", "EUR",
+                "amount_cents", 5_000L,
+                "payment_id", "pi_first"));
+    assertThat(payments.contains(transactionId)).isTrue();
+  }
+
+  @Test
+  void storesATagWithoutACard() {
+    int transactionId = TRANSACTION_IDS.incrementAndGet();
+
+    payments.add(SessionPayment.withoutPaymentMethod(transactionId, "TAG", HOLD, AT));
+
+    Map<String, Object> expected = new HashMap<>();
+    expected.put("status", "NO_PAYMENT_METHOD");
+    expected.put("currency", "EUR");
+    expected.put("amount_cents", 5_000L);
+    expected.put("payment_id", null);
+    assertThat(row(transactionId)).isEqualTo(expected);
+  }
+
+  @Test
+  void keepsTheFirstPaymentOfATransaction() {
+    int transactionId = TRANSACTION_IDS.incrementAndGet();
+    payments.add(authorized(transactionId, "pi_first"));
+
+    assertThat(payments.add(authorized(transactionId, "pi_second"))).isFalse();
+
+    assertThat(row(transactionId)).containsEntry("payment_id", "pi_first");
+  }
+
+  @Test
+  void knowsNoPaymentOfAnotherTransaction() {
+    assertThat(payments.contains(TRANSACTION_IDS.incrementAndGet())).isFalse();
+  }
+
+  private static SessionPayment authorized(int transactionId, String paymentId) {
+    return SessionPayment.preAuthorized(
+        transactionId, "TAG", HOLD, new Authorization.Authorized(paymentId), AT);
+  }
+
+  private Map<String, Object> row(int transactionId) {
+    return jdbc.sql(
+            "select status, currency, amount_cents, payment_id from session_payment"
+                + " where transaction_id = ?")
+        .param(transactionId)
+        .query()
+        .singleRow();
+  }
+}
