@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import io.github.mihaelaaghirculesei.csms.CsmsApplication;
+import io.github.mihaelaaghirculesei.csms.StripeMock;
 import io.github.mihaelaaghirculesei.csms.TestcontainersConfiguration;
 import io.github.mihaelaaghirculesei.csms.session.RegisterReading;
 import io.github.mihaelaaghirculesei.csms.session.SessionCompleted;
@@ -168,6 +169,7 @@ class ChargeDetailRecordIssuerTest {
             "spring.datasource.username=" + postgres.getUsername(),
             "spring.datasource.password=" + postgres.getPassword(),
             "server.port=0")
+        .properties(StripeMock.properties())
         .run();
   }
 }

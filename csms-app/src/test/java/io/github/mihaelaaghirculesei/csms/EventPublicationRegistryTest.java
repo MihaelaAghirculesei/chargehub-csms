@@ -81,6 +81,7 @@ class EventPublicationRegistryTest {
             "spring.datasource.username=" + postgres.getUsername(),
             "spring.datasource.password=" + postgres.getPassword(),
             "server.port=0")
+        .properties(StripeMock.properties())
         .run();
   }
 

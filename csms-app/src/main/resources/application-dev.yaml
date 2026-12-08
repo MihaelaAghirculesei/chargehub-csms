@@ -6,6 +6,13 @@ spring:
     username: csms
     password: ${POSTGRES_PASSWORD}
 
+chargehub:
+  payment:
+    stripe:
+      # The stripe-mock service from deploy/docker-compose.yml; it accepts any test key.
+      api-base: http://localhost:12111
+      api-key: sk_test_stripemock
+
 logging:
   structured:
     format:
