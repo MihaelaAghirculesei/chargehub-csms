@@ -40,6 +40,20 @@ class DemoDataTest {
   }
 
   @Test
+  void linksEachDemoTagToATestCard() {
+    assertThat(
+            jdbc.sql(
+                    """
+                    select count(*) from id_tag t
+                    join payment_method m using (id_tag)
+                    where m.payment_method_id = 'pm_card_visa'
+                    """)
+                .query(Long.class)
+                .single())
+        .isEqualTo(100);
+  }
+
+  @Test
   void addsADefaultTariffWithCheaperEnergyAtNight() {
     // 23:00 and 13:00 in Berlin, an hour of 10 kWh each: 2.90 or 3.90 for energy, plus 1.00.
     Instant night = Instant.parse("2026-12-01T22:00:00Z");
@@ -76,6 +90,8 @@ class DemoDataTest {
                 .query(String.class)
                 .single())
         .isEqualTo("1/2/3");
+    assertThat(jdbc.sql("select count(*) from payment_method").query(Long.class).single())
+        .isEqualTo(100);
     assertThat(
             jdbc.sql("select count(*) from flyway_schema_history where version is null")
                 .query(Long.class)
