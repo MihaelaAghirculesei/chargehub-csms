@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(StripeProperties.class)
+@EnableConfigurationProperties({StripeProperties.class, PreAuthorizationProperties.class})
 class PaymentConfiguration {
 
   // A client of its own instead of the static Stripe.apiKey, so nothing else in the JVM can change
