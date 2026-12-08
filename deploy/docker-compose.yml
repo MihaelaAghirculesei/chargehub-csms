@@ -75,11 +75,17 @@ services:
       # The id tags DEMO-0001 to DEMO-0100 of the simulated charge points and a default tariff
       # (ADR 0019).
       SPRING_PROFILES_ACTIVE: demo
+      # stripe-mock accepts any test key, so this one is not a secret.
+      CHARGEHUB_PAYMENT_STRIPE_API_BASE: http://stripe-mock:12111
+      CHARGEHUB_PAYMENT_STRIPE_API_KEY: sk_test_stripemock
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
+      # The image has no shell for a health check; it serves as soon as it runs.
+      stripe-mock:
+        condition: service_started
     healthcheck:
       # Readiness turns true once the application accepts traffic, and false again on shutdown.
       test:
