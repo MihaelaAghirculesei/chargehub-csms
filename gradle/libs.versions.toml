@@ -24,6 +24,8 @@ archunit = "1.4.2"
 # Same version as the Spring Boot BOM; ocpp-protocol has no BOM to take it from.
 jspecify = "1.0.1"
 sonarqube = "7.6.0.18749"
+# Each release pins the Stripe API version it speaks; upgrading it is upgrading the API.
+stripe = "34.2.0"
 
 [libraries]
 # Versions come from the Spring Boot BOM.
@@ -48,6 +50,7 @@ spring-modulith-bom = { module = "org.springframework.modulith:spring-modulith-b
 spring-modulith-starter-jdbc = { module = "org.springframework.modulith:spring-modulith-starter-jdbc" }
 spring-modulith-starter-test = { module = "org.springframework.modulith:spring-modulith-starter-test" }
 archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
+stripe-java = { module = "com.stripe:stripe-java", version.ref = "stripe" }
 
 # ocpp-protocol, outside the Spring Boot BOM.
 jackson-bom = { module = "tools.jackson:jackson-bom", version.ref = "jackson" }
