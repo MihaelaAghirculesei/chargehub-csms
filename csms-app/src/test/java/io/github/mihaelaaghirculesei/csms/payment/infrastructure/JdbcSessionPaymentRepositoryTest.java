@@ -43,7 +43,6 @@ class JdbcSessionPaymentRepositoryTest {
                 "currency", "EUR",
                 "amount_cents", 5_000L,
                 "payment_id", "pi_first"));
-    assertThat(payments.contains(transactionId)).isTrue();
   }
 
   @Test
@@ -71,8 +70,35 @@ class JdbcSessionPaymentRepositoryTest {
   }
 
   @Test
-  void knowsNoPaymentOfAnotherTransaction() {
-    assertThat(payments.contains(TRANSACTION_IDS.incrementAndGet())).isFalse();
+  void findsAPaymentAsItWasStored() {
+    SessionPayment payment =
+        SessionPayment.preAuthorized(
+            TRANSACTION_IDS.incrementAndGet(),
+            "TAG",
+            HOLD,
+            new Authorization.Declined(null, "insufficient_funds"),
+            AT);
+    payments.add(payment);
+
+    assertThat(payments.find(payment.transactionId())).contains(payment);
+  }
+
+  @Test
+  void findsNoPaymentOfAnotherTransaction() {
+    assertThat(payments.find(TRANSACTION_IDS.incrementAndGet())).isEmpty();
+  }
+
+  @Test
+  void movesAPaymentOnlyFromTheStateItWasReadIn() {
+    SessionPayment authorized = authorized(TRANSACTION_IDS.incrementAndGet(), "pi_capture");
+    payments.add(authorized);
+    SessionPayment captured =
+        authorized.capture(new Money(490, HOLD.currency()), AT.plusSeconds(3_600));
+
+    assertThat(payments.replace(authorized, captured)).isTrue();
+    assertThat(payments.replace(authorized, captured)).isFalse();
+
+    assertThat(payments.find(authorized.transactionId())).contains(captured);
   }
 
   private static SessionPayment authorized(int transactionId, String paymentId) {

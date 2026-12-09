@@ -57,7 +57,7 @@ class PreAuthorizer {
       return;
     }
     // Past the 24 hours Stripe keeps an idempotency key, only the stored row stops a second hold.
-    if (payments.contains(transactionId)) {
+    if (payments.find(transactionId).isPresent()) {
       log.atInfo()
           .addKeyValue(TRANSACTION_ID, transactionId)
           .log("Transaction {} already has its payment", transactionId);
@@ -102,6 +102,9 @@ class PreAuthorizer {
                   "Tag {} of transaction {} has no card: nothing is held",
                   payment.idTag(),
                   transactionId);
+      case CAPTURED ->
+          throw new IllegalStateException(
+              "A payment is captured only after its pre-authorization: " + transactionId);
     }
   }
 }

@@ -20,7 +20,7 @@ class SessionPaymentTest {
         SessionPayment.preAuthorized(42, "TAG", HOLD, new Authorization.Authorized("pi_1"), AT);
 
     assertThat(payment)
-        .isEqualTo(new SessionPayment(42, "TAG", Status.AUTHORIZED, HOLD, "pi_1", null, AT));
+        .isEqualTo(new SessionPayment(42, "TAG", Status.AUTHORIZED, HOLD, "pi_1", null, null, AT));
   }
 
   @Test
@@ -43,8 +43,37 @@ class SessionPaymentTest {
   }
 
   @Test
+  void capturesTheBillOfAnAuthorizedPayment() {
+    Money bill = new Money(490, HOLD.currency());
+    Instant later = AT.plusSeconds(3_600);
+
+    SessionPayment captured = authorized().capture(bill, later);
+
+    assertThat(captured)
+        .isEqualTo(new SessionPayment(42, "TAG", Status.CAPTURED, HOLD, "pi_1", null, bill, later));
+  }
+
+  @Test
+  void capturesOnlyAnAuthorizedPayment() {
+    SessionPayment declined =
+        SessionPayment.preAuthorized(
+            42, "TAG", HOLD, new Authorization.Declined(null, "insufficient_funds"), AT);
+
+    assertThatThrownBy(() -> declined.capture(HOLD, AT)).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void rejectsABillOfZero() {
+    Money zero = Money.zero(HOLD.currency());
+
+    assertThatThrownBy(() -> authorized().capture(zero, AT))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void rejectsAnAuthorizationWithoutAPaymentId() {
-    assertThatThrownBy(() -> new SessionPayment(42, "TAG", Status.AUTHORIZED, HOLD, null, null, AT))
+    assertThatThrownBy(
+            () -> new SessionPayment(42, "TAG", Status.AUTHORIZED, HOLD, null, null, null, AT))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -54,5 +83,9 @@ class SessionPaymentTest {
 
     assertThatThrownBy(() -> SessionPayment.withoutPaymentMethod(42, "TAG", zero, AT))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  private static SessionPayment authorized() {
+    return SessionPayment.preAuthorized(42, "TAG", HOLD, new Authorization.Authorized("pi_1"), AT);
   }
 }
