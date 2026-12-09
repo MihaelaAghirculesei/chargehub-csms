@@ -93,7 +93,7 @@ class JdbcSessionPaymentRepositoryTest {
     SessionPayment authorized = authorized(TRANSACTION_IDS.incrementAndGet(), "pi_capture");
     payments.add(authorized);
     SessionPayment captured =
-        authorized.capture(new Money(490, HOLD.currency()), AT.plusSeconds(3_600));
+        authorized.settle(new Money(6_250, HOLD.currency()), AT.plusSeconds(3_600));
 
     assertThat(payments.replace(authorized, captured)).isTrue();
     assertThat(payments.replace(authorized, captured)).isFalse();

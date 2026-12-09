@@ -20,7 +20,8 @@ class SessionPaymentTest {
         SessionPayment.preAuthorized(42, "TAG", HOLD, new Authorization.Authorized("pi_1"), AT);
 
     assertThat(payment)
-        .isEqualTo(new SessionPayment(42, "TAG", Status.AUTHORIZED, HOLD, "pi_1", null, null, AT));
+        .isEqualTo(
+            new SessionPayment(42, "TAG", Status.AUTHORIZED, HOLD, "pi_1", null, null, null, AT));
   }
 
   @Test
@@ -44,36 +45,68 @@ class SessionPaymentTest {
 
   @Test
   void capturesTheBillOfAnAuthorizedPayment() {
-    Money bill = new Money(490, HOLD.currency());
+    Money bill = eur(490);
     Instant later = AT.plusSeconds(3_600);
 
-    SessionPayment captured = authorized().capture(bill, later);
+    SessionPayment settled = authorized().settle(bill, later);
 
-    assertThat(captured)
-        .isEqualTo(new SessionPayment(42, "TAG", Status.CAPTURED, HOLD, "pi_1", null, bill, later));
+    assertThat(settled)
+        .isEqualTo(
+            new SessionPayment(42, "TAG", Status.CAPTURED, HOLD, "pi_1", null, bill, bill, later));
+    assertThat(settled.uncovered()).isEmpty();
   }
 
   @Test
-  void capturesOnlyAnAuthorizedPayment() {
+  void capturesTheHoldOfABillAboveIt() {
+    SessionPayment settled = authorized().settle(eur(6_250), AT);
+
+    assertThat(settled.captured()).isEqualTo(HOLD);
+    assertThat(settled.billed()).isEqualTo(eur(6_250));
+    assertThat(settled.uncovered()).contains(eur(1_250));
+  }
+
+  @Test
+  void releasesTheHoldOfABillOfZero() {
+    SessionPayment settled = authorized().settle(eur(0), AT);
+
+    assertThat(settled.status()).isEqualTo(Status.RELEASED);
+    assertThat(settled.captured()).isNull();
+    assertThat(settled.billed()).isEqualTo(eur(0));
+  }
+
+  @Test
+  void releasesAHoldThatGotNoBill() {
+    SessionPayment released = authorized().release(AT);
+
+    assertThat(released.status()).isEqualTo(Status.RELEASED);
+    assertThat(released.billed()).isNull();
+    assertThat(released.paymentId()).isEqualTo("pi_1");
+  }
+
+  @Test
+  void settlesOnlyAnAuthorizedPayment() {
     SessionPayment declined =
         SessionPayment.preAuthorized(
             42, "TAG", HOLD, new Authorization.Declined(null, "insufficient_funds"), AT);
+    SessionPayment captured = authorized().settle(eur(490), AT);
 
-    assertThatThrownBy(() -> declined.capture(HOLD, AT)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> declined.settle(HOLD, AT)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> captured.release(AT)).isInstanceOf(IllegalStateException.class);
   }
 
   @Test
-  void rejectsABillOfZero() {
-    Money zero = Money.zero(HOLD.currency());
+  void rejectsANegativeBill() {
+    SessionPayment payment = authorized();
+    Money refund = eur(-100);
 
-    assertThatThrownBy(() -> authorized().capture(zero, AT))
+    assertThatThrownBy(() -> payment.settle(refund, AT))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void rejectsAnAuthorizationWithoutAPaymentId() {
-    assertThatThrownBy(
-            () -> new SessionPayment(42, "TAG", Status.AUTHORIZED, HOLD, null, null, null, AT))
+    assertThatThrownBy(() ->
+            new SessionPayment(42, "TAG", Status.AUTHORIZED, HOLD, null, null, null, null, AT))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -83,6 +116,10 @@ class SessionPaymentTest {
 
     assertThatThrownBy(() -> SessionPayment.withoutPaymentMethod(42, "TAG", zero, AT))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  private static Money eur(long cents) {
+    return new Money(cents, HOLD.currency());
   }
 
   private static SessionPayment authorized() {

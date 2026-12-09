@@ -29,7 +29,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** From an issued charge detail record, through the event publication registry, to its capture. */
+/**
+ * From an issued charge detail record, through the event publication registry, to its settlement.
+ */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, FakePaymentGateway.class})
 class CapturerTest {
@@ -70,6 +72,42 @@ class CapturerTest {
 
     await().atMost(WAIT).until(() -> outstanding(payment) == 0);
     assertThat(FakePaymentGateway.calls(captureKey(payment))).isOne();
+  }
+
+  @Test
+  void releasesTheHoldWhenNothingIsOwed() {
+    SessionPayment payment = authorized();
+
+    publish(new ChargeDetailRecordIssued(payment.transactionId(), Money.zero(EUR), ISSUED_AT));
+
+    await().atMost(WAIT).until(() -> status(payment).equals(Optional.of(Status.RELEASED)));
+    assertThat(FakePaymentGateway.cancels(paymentId(payment))).isOne();
+    assertThat(FakePaymentGateway.captures(paymentId(payment))).isEmpty();
+  }
+
+  @Test
+  void capturesTheHoldAndKeepsTheRestOfABillAboveIt() {
+    SessionPayment payment = authorized();
+    Money bill = new Money(6_250, EUR);
+
+    publish(new ChargeDetailRecordIssued(payment.transactionId(), bill, ISSUED_AT));
+
+    await().atMost(WAIT).until(() -> status(payment).equals(Optional.of(Status.CAPTURED)));
+    assertThat(FakePaymentGateway.captures(paymentId(payment))).containsExactly(HOLD);
+    assertThat(payments.find(payment.transactionId()).orElseThrow().uncovered())
+        .contains(new Money(1_250, EUR));
+  }
+
+  @Test
+  void capturesNothingForAHoldAlreadyReleased() {
+    SessionPayment payment = authorized();
+    payments.replace(payment, payment.release(ISSUED_AT));
+
+    publish(issued(payment));
+
+    await().atMost(WAIT).until(() -> outstanding(payment) == 0);
+    assertThat(status(payment)).contains(Status.RELEASED);
+    assertThat(FakePaymentGateway.calls(captureKey(payment))).isZero();
   }
 
   @Test
