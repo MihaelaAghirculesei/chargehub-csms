@@ -78,6 +78,8 @@ services:
       # stripe-mock accepts any test key, so this one is not a secret.
       CHARGEHUB_PAYMENT_STRIPE_API_BASE: http://stripe-mock:12111
       CHARGEHUB_PAYMENT_STRIPE_API_KEY: sk_test_stripemock
+      # stripe-mock sends no webhooks, so nothing is signed with this secret.
+      CHARGEHUB_PAYMENT_STRIPE_WEBHOOK_SECRET: whsec_stripemock
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
