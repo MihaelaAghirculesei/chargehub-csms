@@ -35,7 +35,7 @@ class JdbcSessionPaymentRepositoryTest {
   void storesAnAuthorizedPayment() {
     int transactionId = TRANSACTION_IDS.incrementAndGet();
 
-    assertThat(payments.add(authorized(transactionId, "pi_first"))).isTrue();
+    assertThat(payments.add(authorized(transactionId, "pi_stored"))).isTrue();
 
     assertThat(row(transactionId))
         .isEqualTo(
@@ -43,7 +43,7 @@ class JdbcSessionPaymentRepositoryTest {
                 "status", "AUTHORIZED",
                 "currency", "EUR",
                 "amount_cents", 5_000L,
-                "payment_id", "pi_first"));
+                "payment_id", "pi_stored"));
   }
 
   @Test
@@ -87,6 +87,15 @@ class JdbcSessionPaymentRepositoryTest {
   @Test
   void findsNoPaymentOfAnotherTransaction() {
     assertThat(payments.find(TRANSACTION_IDS.incrementAndGet())).isEmpty();
+  }
+
+  @Test
+  void findsAPaymentByTheIdOfItsProvider() {
+    SessionPayment payment = authorized(TRANSACTION_IDS.incrementAndGet(), "pi_known");
+    payments.add(payment);
+
+    assertThat(payments.findByPaymentId("pi_known")).contains(payment);
+    assertThat(payments.findByPaymentId("pi_unknown")).isEmpty();
   }
 
   @Test
