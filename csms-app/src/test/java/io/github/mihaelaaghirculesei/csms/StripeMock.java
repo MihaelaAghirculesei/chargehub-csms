@@ -15,6 +15,8 @@ public class StripeMock {
 
   private static final int PORT = 12111;
   private static final String API_KEY = "sk_test_stripemock";
+  // stripe-mock sends no webhooks: tests sign their own with this secret.
+  private static final String WEBHOOK_SECRET = "whsec_test";
 
   // Not a bean, for the same reason as the database in TestcontainersConfiguration.
   private static final GenericContainer<?> CONTAINER =
@@ -32,6 +34,7 @@ public class StripeMock {
     return registry -> {
       registry.add("chargehub.payment.stripe.api-base", StripeMock::baseUrl);
       registry.add("chargehub.payment.stripe.api-key", () -> API_KEY);
+      registry.add("chargehub.payment.stripe.webhook-secret", () -> WEBHOOK_SECRET);
     };
   }
 
@@ -43,11 +46,16 @@ public class StripeMock {
     return API_KEY;
   }
 
+  public static String webhookSecret() {
+    return WEBHOOK_SECRET;
+  }
+
   /** The same settings, for a test that starts an application of its own. */
   public static String[] properties() {
     return new String[] {
       "chargehub.payment.stripe.api-base=" + baseUrl(),
-      "chargehub.payment.stripe.api-key=" + API_KEY
+      "chargehub.payment.stripe.api-key=" + API_KEY,
+      "chargehub.payment.stripe.webhook-secret=" + WEBHOOK_SECRET
     };
   }
 }

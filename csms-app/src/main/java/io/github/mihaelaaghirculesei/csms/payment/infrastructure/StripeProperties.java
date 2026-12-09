@@ -9,13 +9,18 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * Stripe it uses, and the dev profile and the compose stack use stripe-mock.
  *
  * @param apiBase another server that speaks the Stripe API, such as stripe-mock
+ * @param webhookSecret signs the webhooks Stripe sends to this system, see docs/adr/0026
  */
 @ConfigurationProperties("chargehub.payment.stripe")
-record StripeProperties(String apiKey, @DefaultValue("https://api.stripe.com") URI apiBase) {
+record StripeProperties(
+    String apiKey, @DefaultValue("https://api.stripe.com") URI apiBase, String webhookSecret) {
 
   StripeProperties {
     if (apiKey.isBlank()) {
       throw new IllegalArgumentException("chargehub.payment.stripe.api-key is not set");
+    }
+    if (webhookSecret.isBlank()) {
+      throw new IllegalArgumentException("chargehub.payment.stripe.webhook-secret is not set");
     }
   }
 }

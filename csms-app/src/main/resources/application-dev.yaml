@@ -12,6 +12,8 @@ chargehub:
       # The stripe-mock service from deploy/docker-compose.yml; it accepts any test key.
       api-base: http://localhost:12111
       api-key: sk_test_stripemock
+      # stripe-mock sends no webhooks, so nothing is signed with it.
+      webhook-secret: whsec_stripemock
 
 logging:
   structured:
