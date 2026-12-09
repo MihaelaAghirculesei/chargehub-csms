@@ -1,5 +1,7 @@
 package io.github.mihaelaaghirculesei.csms.payment.domain;
 
+import java.util.Optional;
+
 /** Where the payment of each session is kept, one per transaction. */
 public interface SessionPaymentRepository {
 
@@ -10,5 +12,12 @@ public interface SessionPaymentRepository {
    */
   boolean add(SessionPayment payment);
 
-  boolean contains(int transactionId);
+  Optional<SessionPayment> find(int transactionId);
+
+  /**
+   * Moves a payment to its next state, only if it is still in the state it was read in.
+   *
+   * @return whether the payment moved; false when another delivery moved it first
+   */
+  boolean replace(SessionPayment current, SessionPayment next);
 }

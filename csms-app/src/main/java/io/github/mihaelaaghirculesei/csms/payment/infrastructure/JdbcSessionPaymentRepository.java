@@ -2,7 +2,14 @@ package io.github.mihaelaaghirculesei.csms.payment.infrastructure;
 
 import io.github.mihaelaaghirculesei.csms.payment.domain.SessionPayment;
 import io.github.mihaelaaghirculesei.csms.payment.domain.SessionPaymentRepository;
+import io.github.mihaelaaghirculesei.csms.shared.Money;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Currency;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -15,10 +22,28 @@ class JdbcSessionPaymentRepository implements SessionPaymentRepository {
   private static final String INSERT =
       """
       insert into session_payment
-          (transaction_id, id_tag, status, currency, amount_cents, payment_id, reason, updated_at)
+          (transaction_id, id_tag, status, currency, amount_cents, payment_id, reason,
+           captured_cents, updated_at)
       values (:transactionId, :idTag, :status, :currency, :amountCents, :paymentId, :reason,
-              :updatedAt)
+              :capturedCents, :updatedAt)
       on conflict (transaction_id) do nothing
+      """;
+
+  // The status in the condition makes the move a compare and set: of two deliveries that read the
+  // same state, only the first moves the row.
+  private static final String REPLACE =
+      """
+      update session_payment
+      set status = :status, payment_id = :paymentId, reason = :reason,
+          captured_cents = :capturedCents, updated_at = :updatedAt
+      where transaction_id = :transactionId and status = :currentStatus
+      """;
+
+  private static final String SELECT =
+      """
+      select transaction_id, id_tag, status, currency, amount_cents, payment_id, reason,
+             captured_cents, updated_at
+      from session_payment where transaction_id = ?
       """;
 
   private final JdbcClient jdbc;
@@ -29,24 +54,52 @@ class JdbcSessionPaymentRepository implements SessionPaymentRepository {
 
   @Override
   public boolean add(SessionPayment payment) {
-    return jdbc.sql(INSERT)
-            .param("transactionId", payment.transactionId())
-            .param("idTag", payment.idTag())
-            .param("status", payment.status().name())
-            .param("currency", payment.amount().currency().getCurrencyCode())
-            .param("amountCents", payment.amount().cents())
-            .param("paymentId", payment.paymentId())
-            .param("reason", payment.reason())
-            .param("updatedAt", payment.updatedAt().atOffset(ZoneOffset.UTC))
+    return withValuesOf(payment, jdbc.sql(INSERT)).update() == 1;
+  }
+
+  @Override
+  public Optional<SessionPayment> find(int transactionId) {
+    return jdbc.sql(SELECT).param(transactionId).query((row, number) -> payment(row)).optional();
+  }
+
+  @Override
+  public boolean replace(SessionPayment current, SessionPayment next) {
+    if (current.transactionId() != next.transactionId()) {
+      throw new IllegalArgumentException("A payment moves within its own transaction");
+    }
+    return withValuesOf(next, jdbc.sql(REPLACE))
+            .param("currentStatus", current.status().name())
             .update()
         == 1;
   }
 
-  @Override
-  public boolean contains(int transactionId) {
-    return jdbc.sql("select exists (select 1 from session_payment where transaction_id = ?)")
-        .param(transactionId)
-        .query(Boolean.class)
-        .single();
+  private static JdbcClient.StatementSpec withValuesOf(
+      SessionPayment payment, JdbcClient.StatementSpec statement) {
+    Money captured = payment.captured();
+    return statement
+        .param("transactionId", payment.transactionId())
+        .param("idTag", payment.idTag())
+        .param("status", payment.status().name())
+        .param("currency", payment.amount().currency().getCurrencyCode())
+        .param("amountCents", payment.amount().cents())
+        .param("paymentId", payment.paymentId())
+        .param("reason", payment.reason())
+        .param("capturedCents", captured == null ? null : captured.cents())
+        .param("updatedAt", payment.updatedAt().atOffset(ZoneOffset.UTC));
+  }
+
+  private static SessionPayment payment(ResultSet row) throws SQLException {
+    Currency currency = Currency.getInstance(row.getString("currency"));
+    long capturedCents = row.getLong("captured_cents");
+    @Nullable Money captured = row.wasNull() ? null : new Money(capturedCents, currency);
+    return new SessionPayment(
+        row.getInt("transaction_id"),
+        row.getString("id_tag"),
+        SessionPayment.Status.valueOf(row.getString("status")),
+        new Money(row.getLong("amount_cents"), currency),
+        row.getString("payment_id"),
+        row.getString("reason"),
+        captured,
+        row.getObject("updated_at", OffsetDateTime.class).toInstant());
   }
 }
