@@ -16,6 +16,9 @@ public interface SessionPaymentRepository {
 
   Optional<SessionPayment> find(int transactionId);
 
+  /** The payment the provider knows by this id. */
+  Optional<SessionPayment> findByPaymentId(String paymentId);
+
   /**
    * Moves a payment to its next state, only if it is still in the state it was read in.
    *

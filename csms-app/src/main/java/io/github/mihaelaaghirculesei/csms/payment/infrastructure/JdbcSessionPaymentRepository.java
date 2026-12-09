@@ -76,6 +76,14 @@ class JdbcSessionPaymentRepository implements SessionPaymentRepository {
   }
 
   @Override
+  public Optional<SessionPayment> findByPaymentId(String paymentId) {
+    return jdbc.sql(COLUMNS + "where payment_id = ?")
+        .param(paymentId)
+        .query((row, number) -> payment(row))
+        .optional();
+  }
+
+  @Override
   public List<SessionPayment> authorizedBefore(Instant cutoff, int limit) {
     return jdbc.sql(AUTHORIZED_BEFORE)
         .params(cutoff.atOffset(ZoneOffset.UTC), limit)
