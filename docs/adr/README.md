@@ -30,3 +30,4 @@ Why the project looks the way it does. How these records work is described in
 | [0023](0023-issue-one-charge-detail-record-per-completed-session.md) | Issue one charge detail record per completed session | Accepted |
 | [0024](0024-leave-calibration-law-out-of-scope.md) | Leave calibration law out of scope, and keep signed meter values | Accepted |
 | [0025](0025-run-payments-as-an-orchestrated-saga.md) | Run payments as an orchestrated saga, with an idempotency key per step | Accepted |
+| [0026](0026-receive-stripe-webhooks-through-an-inbox.md) | Receive Stripe webhooks through an inbox, and let them only move a payment forward | Accepted |
