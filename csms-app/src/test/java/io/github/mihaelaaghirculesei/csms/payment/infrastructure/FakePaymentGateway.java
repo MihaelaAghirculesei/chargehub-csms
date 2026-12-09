@@ -6,9 +6,11 @@ import io.github.mihaelaaghirculesei.csms.payment.domain.PaymentGateway;
 import io.github.mihaelaaghirculesei.csms.payment.domain.PaymentGatewayException;
 import io.github.mihaelaaghirculesei.csms.payment.domain.PaymentMethod;
 import io.github.mihaelaaghirculesei.csms.shared.Money;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Primary;
@@ -30,6 +32,8 @@ public class FakePaymentGateway implements PaymentGateway {
 
   private static final Map<String, Authorization> ANSWERS = new ConcurrentHashMap<>();
   private static final Map<String, AtomicInteger> CALLS = new ConcurrentHashMap<>();
+  private static final Set<String> DONE = ConcurrentHashMap.newKeySet();
+  private static final Map<String, List<Money>> CAPTURES = new ConcurrentHashMap<>();
 
   /** How many times a key was sent, answered or not. */
   public static int calls(IdempotencyKey key) {
@@ -37,12 +41,14 @@ public class FakePaymentGateway implements PaymentGateway {
     return calls == null ? 0 : calls.get();
   }
 
+  /** Every amount taken from the card of a payment: a key sent again takes nothing more. */
+  public static List<Money> captures(String paymentId) {
+    return List.copyOf(CAPTURES.getOrDefault(paymentId, List.of()));
+  }
+
   @Override
   public Authorization authorize(PaymentMethod method, Money amount, IdempotencyKey key) {
-    CALLS.computeIfAbsent(key.value(), _ -> new AtomicInteger()).incrementAndGet();
-    if (OFFLINE.contains(method.customerId())) {
-      throw new PaymentGatewayException("Connection refused", new IllegalStateException());
-    }
+    call(key, method.customerId());
     return ANSWERS.computeIfAbsent(
         key.value(),
         _ ->
@@ -53,11 +59,21 @@ public class FakePaymentGateway implements PaymentGateway {
 
   @Override
   public void capture(String paymentId, Money amount, IdempotencyKey key) {
-    throw new UnsupportedOperationException("Not needed by the tests yet");
+    call(key, paymentId);
+    if (DONE.add(key.value())) {
+      CAPTURES.computeIfAbsent(paymentId, _ -> new CopyOnWriteArrayList<>()).add(amount);
+    }
   }
 
   @Override
   public void cancel(String paymentId, IdempotencyKey key) {
     throw new UnsupportedOperationException("Not needed by the tests yet");
+  }
+
+  private static void call(IdempotencyKey key, String party) {
+    CALLS.computeIfAbsent(key.value(), _ -> new AtomicInteger()).incrementAndGet();
+    if (OFFLINE.contains(party)) {
+      throw new PaymentGatewayException("Connection refused", new IllegalStateException());
+    }
   }
 }
