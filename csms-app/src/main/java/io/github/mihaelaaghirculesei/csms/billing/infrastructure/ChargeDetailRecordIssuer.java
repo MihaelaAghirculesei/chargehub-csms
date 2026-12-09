@@ -1,5 +1,6 @@
 package io.github.mihaelaaghirculesei.csms.billing.infrastructure;
 
+import io.github.mihaelaaghirculesei.csms.billing.ChargeDetailRecordIssued;
 import io.github.mihaelaaghirculesei.csms.billing.domain.ChargeDetailRecord;
 import io.github.mihaelaaghirculesei.csms.billing.domain.ChargeDetailRecordRepository;
 import io.github.mihaelaaghirculesei.csms.session.RegisterReading;
@@ -10,6 +11,7 @@ import io.github.mihaelaaghirculesei.csms.tariff.SessionPricing;
 import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
@@ -24,12 +26,17 @@ class ChargeDetailRecordIssuer {
   private final Clock clock;
   private final SessionPricing pricing;
   private final ChargeDetailRecordRepository records;
+  private final ApplicationEventPublisher events;
 
   ChargeDetailRecordIssuer(
-      Clock clock, SessionPricing pricing, ChargeDetailRecordRepository records) {
+      Clock clock,
+      SessionPricing pricing,
+      ChargeDetailRecordRepository records,
+      ApplicationEventPublisher events) {
     this.clock = clock;
     this.pricing = pricing;
     this.records = records;
+    this.events = events;
   }
 
   /**
@@ -60,6 +67,10 @@ class ChargeDetailRecordIssuer {
     ChargeDetailRecord record =
         ChargeDetailRecord.issue(session, price, ChargeDetailRecord.GERMAN_VAT, clock.instant());
     if (records.add(record)) {
+      // In the transaction of the listener: the record and the publication of its event commit
+      // together, so a crash cannot leave a record that nobody is told about.
+      events.publishEvent(
+          new ChargeDetailRecordIssued(transactionId, record.totalInclVat(), record.issuedAt()));
       log.atInfo()
           .addKeyValue(TRANSACTION_ID, transactionId)
           .log(
