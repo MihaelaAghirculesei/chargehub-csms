@@ -5,9 +5,11 @@ import io.github.mihaelaaghirculesei.csms.payment.domain.SessionPaymentRepositor
 import io.github.mihaelaaghirculesei.csms.shared.Money;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Currency;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -39,12 +41,20 @@ class JdbcSessionPaymentRepository implements SessionPaymentRepository {
       where transaction_id = :transactionId and status = :currentStatus
       """;
 
-  private static final String SELECT =
+  private static final String COLUMNS =
       """
       select transaction_id, id_tag, status, currency, amount_cents, payment_id, reason,
              billed_cents, captured_cents, updated_at
-      from session_payment where transaction_id = ?
+      from session_payment
       """;
+
+  // The oldest first, so a backlog is worked off in the order it built up.
+  private static final String AUTHORIZED_BEFORE =
+      COLUMNS
+          + """
+          where status = 'AUTHORIZED' and updated_at < ?
+          order by updated_at limit ?
+          """;
 
   private final JdbcClient jdbc;
 
@@ -59,7 +69,18 @@ class JdbcSessionPaymentRepository implements SessionPaymentRepository {
 
   @Override
   public Optional<SessionPayment> find(int transactionId) {
-    return jdbc.sql(SELECT).param(transactionId).query((row, number) -> payment(row)).optional();
+    return jdbc.sql(COLUMNS + "where transaction_id = ?")
+        .param(transactionId)
+        .query((row, number) -> payment(row))
+        .optional();
+  }
+
+  @Override
+  public List<SessionPayment> authorizedBefore(Instant cutoff, int limit) {
+    return jdbc.sql(AUTHORIZED_BEFORE)
+        .params(cutoff.atOffset(ZoneOffset.UTC), limit)
+        .query((row, number) -> payment(row))
+        .list();
   }
 
   @Override

@@ -10,6 +10,7 @@ import io.github.mihaelaaghirculesei.csms.shared.Money;
 import java.time.Instant;
 import java.util.Currency;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -99,6 +100,32 @@ class JdbcSessionPaymentRepositoryTest {
     assertThat(payments.replace(authorized, captured)).isFalse();
 
     assertThat(payments.find(authorized.transactionId())).contains(captured);
+  }
+
+  @Test
+  void findsTheHoldsThatWaitedLongestFirst() {
+    // Before any other payment of the shared database, so the limit cannot leave them out.
+    Instant longAgo = Instant.parse("2000-01-01T00:00:00Z");
+    SessionPayment older = authorized(TRANSACTION_IDS.incrementAndGet(), "pi_older", longAgo);
+    SessionPayment newer =
+        authorized(TRANSACTION_IDS.incrementAndGet(), "pi_newer", longAgo.plusSeconds(60));
+    SessionPayment recent =
+        authorized(TRANSACTION_IDS.incrementAndGet(), "pi_recent", longAgo.plusSeconds(120));
+    SessionPayment declined =
+        SessionPayment.preAuthorized(
+            TRANSACTION_IDS.incrementAndGet(),
+            "TAG",
+            HOLD,
+            new Authorization.Declined(null, "insufficient_funds"),
+            longAgo);
+    List.of(newer, recent, older, declined).forEach(payments::add);
+
+    assertThat(payments.authorizedBefore(longAgo.plusSeconds(90), 2)).containsExactly(older, newer);
+  }
+
+  private static SessionPayment authorized(int transactionId, String paymentId, Instant at) {
+    return SessionPayment.preAuthorized(
+        transactionId, "TAG", HOLD, new Authorization.Authorized(paymentId), at);
   }
 
   private static SessionPayment authorized(int transactionId, String paymentId) {

@@ -1,5 +1,7 @@
 package io.github.mihaelaaghirculesei.csms.payment.domain;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /** Where the payment of each session is kept, one per transaction. */
@@ -20,4 +22,7 @@ public interface SessionPaymentRepository {
    * @return whether the payment moved; false when another delivery moved it first
    */
   boolean replace(SessionPayment current, SessionPayment next);
+
+  /** Authorized payments that have not moved since before the cutoff, the oldest first. */
+  List<SessionPayment> authorizedBefore(Instant cutoff, int limit);
 }
