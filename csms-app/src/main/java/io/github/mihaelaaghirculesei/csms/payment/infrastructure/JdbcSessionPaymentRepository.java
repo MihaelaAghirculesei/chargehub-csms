@@ -23,9 +23,9 @@ class JdbcSessionPaymentRepository implements SessionPaymentRepository {
       """
       insert into session_payment
           (transaction_id, id_tag, status, currency, amount_cents, payment_id, reason,
-           captured_cents, updated_at)
+           billed_cents, captured_cents, updated_at)
       values (:transactionId, :idTag, :status, :currency, :amountCents, :paymentId, :reason,
-              :capturedCents, :updatedAt)
+              :billedCents, :capturedCents, :updatedAt)
       on conflict (transaction_id) do nothing
       """;
 
@@ -35,14 +35,14 @@ class JdbcSessionPaymentRepository implements SessionPaymentRepository {
       """
       update session_payment
       set status = :status, payment_id = :paymentId, reason = :reason,
-          captured_cents = :capturedCents, updated_at = :updatedAt
+          billed_cents = :billedCents, captured_cents = :capturedCents, updated_at = :updatedAt
       where transaction_id = :transactionId and status = :currentStatus
       """;
 
   private static final String SELECT =
       """
       select transaction_id, id_tag, status, currency, amount_cents, payment_id, reason,
-             captured_cents, updated_at
+             billed_cents, captured_cents, updated_at
       from session_payment where transaction_id = ?
       """;
 
@@ -75,6 +75,7 @@ class JdbcSessionPaymentRepository implements SessionPaymentRepository {
 
   private static JdbcClient.StatementSpec withValuesOf(
       SessionPayment payment, JdbcClient.StatementSpec statement) {
+    Money billed = payment.billed();
     Money captured = payment.captured();
     return statement
         .param("transactionId", payment.transactionId())
@@ -84,14 +85,15 @@ class JdbcSessionPaymentRepository implements SessionPaymentRepository {
         .param("amountCents", payment.amount().cents())
         .param("paymentId", payment.paymentId())
         .param("reason", payment.reason())
+        .param("billedCents", billed == null ? null : billed.cents())
         .param("capturedCents", captured == null ? null : captured.cents())
         .param("updatedAt", payment.updatedAt().atOffset(ZoneOffset.UTC));
   }
 
   private static SessionPayment payment(ResultSet row) throws SQLException {
     Currency currency = Currency.getInstance(row.getString("currency"));
-    long capturedCents = row.getLong("captured_cents");
-    @Nullable Money captured = row.wasNull() ? null : new Money(capturedCents, currency);
+    @Nullable Money billed = money(row, "billed_cents", currency);
+    @Nullable Money captured = money(row, "captured_cents", currency);
     return new SessionPayment(
         row.getInt("transaction_id"),
         row.getString("id_tag"),
@@ -99,7 +101,14 @@ class JdbcSessionPaymentRepository implements SessionPaymentRepository {
         new Money(row.getLong("amount_cents"), currency),
         row.getString("payment_id"),
         row.getString("reason"),
+        billed,
         captured,
         row.getObject("updated_at", OffsetDateTime.class).toInstant());
+  }
+
+  private static @Nullable Money money(ResultSet row, String column, Currency currency)
+      throws SQLException {
+    long cents = row.getLong(column);
+    return row.wasNull() ? null : new Money(cents, currency);
   }
 }

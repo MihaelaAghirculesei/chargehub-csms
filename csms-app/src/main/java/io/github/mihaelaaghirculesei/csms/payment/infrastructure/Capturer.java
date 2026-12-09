@@ -5,6 +5,7 @@ import io.github.mihaelaaghirculesei.csms.payment.domain.IdempotencyKey;
 import io.github.mihaelaaghirculesei.csms.payment.domain.PaymentGateway;
 import io.github.mihaelaaghirculesei.csms.payment.domain.SessionPayment;
 import io.github.mihaelaaghirculesei.csms.payment.domain.SessionPaymentRepository;
+import io.github.mihaelaaghirculesei.csms.shared.Money;
 import java.time.Clock;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -13,7 +14,10 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 
-/** Takes the bill of each session from the card it was held on, see docs/adr/0025. */
+/**
+ * Settles the payment of each billed session, see docs/adr/0025: captures the bill on the card it
+ * was held on, or gives the hold back when nothing is owed.
+ */
 @Component
 class Capturer {
 
@@ -50,11 +54,18 @@ class Capturer {
                         + transactionId
                         + " has no payment yet: its capture waits for the pre-authorization"));
     switch (payment.status()) {
-      case AUTHORIZED -> capture(payment, record);
+      case AUTHORIZED -> settle(payment, record);
       case CAPTURED ->
           log.atInfo()
               .addKeyValue(TRANSACTION_ID, transactionId)
               .log("Transaction {} is already captured", transactionId);
+      case RELEASED ->
+          log.atWarn()
+              .addKeyValue(TRANSACTION_ID, transactionId)
+              .log(
+                  "Transaction {} owes {}, but its hold was already released",
+                  transactionId,
+                  record.totalInclVat());
       case DECLINED, NO_PAYMENT_METHOD ->
           log.atWarn()
               .addKeyValue(TRANSACTION_ID, transactionId)
@@ -66,18 +77,43 @@ class Capturer {
     }
   }
 
-  private void capture(SessionPayment payment, ChargeDetailRecordIssued record) {
+  private void settle(SessionPayment payment, ChargeDetailRecordIssued record) {
     int transactionId = payment.transactionId();
-    // Built before the call, so a bill the payment cannot take fails without reaching Stripe.
-    SessionPayment captured = payment.capture(record.totalInclVat(), clock.instant());
-    gateway.capture(
-        Objects.requireNonNull(payment.paymentId()),
-        record.totalInclVat(),
-        IdempotencyKey.of(transactionId, IdempotencyKey.Step.CAPTURE));
-    if (payments.replace(payment, captured)) {
+    // Decided before the call, so a bill the payment cannot take fails without reaching Stripe.
+    SessionPayment settled = payment.settle(record.totalInclVat(), clock.instant());
+    String paymentId = Objects.requireNonNull(payment.paymentId());
+    Money captured = settled.captured();
+    if (captured == null) {
+      gateway.cancel(paymentId, IdempotencyKey.of(transactionId, IdempotencyKey.Step.CANCEL));
+    } else {
+      gateway.capture(
+          paymentId, captured, IdempotencyKey.of(transactionId, IdempotencyKey.Step.CAPTURE));
+    }
+    if (payments.replace(payment, settled)) {
+      logged(settled);
+    }
+  }
+
+  private static void logged(SessionPayment settled) {
+    int transactionId = settled.transactionId();
+    Money captured = settled.captured();
+    if (captured == null) {
       log.atInfo()
           .addKeyValue(TRANSACTION_ID, transactionId)
-          .log("Captured {} for transaction {}", record.totalInclVat(), transactionId);
+          .log("Released the hold of transaction {}: nothing is owed", transactionId);
+      return;
     }
+    log.atInfo()
+        .addKeyValue(TRANSACTION_ID, transactionId)
+        .log("Captured {} for transaction {}", captured, transactionId);
+    settled
+        .uncovered()
+        .ifPresent(uncovered ->
+            log.atWarn()
+                .addKeyValue(TRANSACTION_ID, transactionId)
+                .log(
+                    "The bill of transaction {} is above its hold: {} is not paid",
+                    transactionId,
+                    uncovered));
   }
 }

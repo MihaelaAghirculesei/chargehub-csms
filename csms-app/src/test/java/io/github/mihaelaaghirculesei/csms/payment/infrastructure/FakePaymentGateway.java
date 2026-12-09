@@ -34,6 +34,7 @@ public class FakePaymentGateway implements PaymentGateway {
   private static final Map<String, AtomicInteger> CALLS = new ConcurrentHashMap<>();
   private static final Set<String> DONE = ConcurrentHashMap.newKeySet();
   private static final Map<String, List<Money>> CAPTURES = new ConcurrentHashMap<>();
+  private static final Map<String, AtomicInteger> CANCELS = new ConcurrentHashMap<>();
 
   /** How many times a key was sent, answered or not. */
   public static int calls(IdempotencyKey key) {
@@ -44,6 +45,12 @@ public class FakePaymentGateway implements PaymentGateway {
   /** Every amount taken from the card of a payment: a key sent again takes nothing more. */
   public static List<Money> captures(String paymentId) {
     return List.copyOf(CAPTURES.getOrDefault(paymentId, List.of()));
+  }
+
+  /** How many times the hold of a payment was given back: a key sent again gives nothing more. */
+  public static int cancels(String paymentId) {
+    AtomicInteger cancels = CANCELS.get(paymentId);
+    return cancels == null ? 0 : cancels.get();
   }
 
   @Override
@@ -67,7 +74,10 @@ public class FakePaymentGateway implements PaymentGateway {
 
   @Override
   public void cancel(String paymentId, IdempotencyKey key) {
-    throw new UnsupportedOperationException("Not needed by the tests yet");
+    call(key, paymentId);
+    if (DONE.add(key.value())) {
+      CANCELS.computeIfAbsent(paymentId, _ -> new AtomicInteger()).incrementAndGet();
+    }
   }
 
   private static void call(IdempotencyKey key, String party) {

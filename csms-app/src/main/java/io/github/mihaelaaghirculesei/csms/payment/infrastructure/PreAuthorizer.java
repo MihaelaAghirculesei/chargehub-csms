@@ -102,9 +102,9 @@ class PreAuthorizer {
                   "Tag {} of transaction {} has no card: nothing is held",
                   payment.idTag(),
                   transactionId);
-      case CAPTURED ->
+      case CAPTURED, RELEASED ->
           throw new IllegalStateException(
-              "A payment is captured only after its pre-authorization: " + transactionId);
+              "A payment is settled only after its pre-authorization: " + transactionId);
     }
   }
 }
