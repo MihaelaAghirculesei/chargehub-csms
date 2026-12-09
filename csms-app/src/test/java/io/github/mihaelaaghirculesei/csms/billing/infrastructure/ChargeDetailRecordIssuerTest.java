@@ -6,28 +6,35 @@ import static org.awaitility.Awaitility.await;
 import io.github.mihaelaaghirculesei.csms.CsmsApplication;
 import io.github.mihaelaaghirculesei.csms.StripeMock;
 import io.github.mihaelaaghirculesei.csms.TestcontainersConfiguration;
+import io.github.mihaelaaghirculesei.csms.billing.ChargeDetailRecordIssued;
 import io.github.mihaelaaghirculesei.csms.session.RegisterReading;
 import io.github.mihaelaaghirculesei.csms.session.SessionCompleted;
 import io.github.mihaelaaghirculesei.csms.session.StopReason;
+import io.github.mihaelaaghirculesei.csms.shared.Money;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Currency;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** From a completed session, through the event publication registry, to its record. */
 @SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, ChargeDetailRecordIssuerTest.IssuedRecords.class})
 class ChargeDetailRecordIssuerTest {
 
   private static final Duration WAIT = Duration.ofSeconds(10);
@@ -58,6 +65,12 @@ class ChargeDetailRecordIssuerTest {
                 .singleRow())
         .isEqualTo(
             Map.of("total_excl_vat_cents", 412L, "vat_cents", 78L, "total_incl_vat_cents", 490L));
+    // Told after the commit, so a moment after the record can be read.
+    await().atMost(WAIT).until(() -> !IssuedRecords.of(session).isEmpty());
+    assertThat(IssuedRecords.of(session))
+        .singleElement()
+        .extracting(ChargeDetailRecordIssued::totalInclVat)
+        .isEqualTo(new Money(490, Currency.getInstance("EUR")));
   }
 
   @Test
@@ -69,6 +82,7 @@ class ChargeDetailRecordIssuerTest {
 
     await().atMost(WAIT).until(() -> outstanding(session) == 0);
     assertThat(recordsOf(session)).isZero();
+    assertThat(IssuedRecords.of(session)).isEmpty();
   }
 
   /**
@@ -86,6 +100,7 @@ class ChargeDetailRecordIssuerTest {
 
     await().atMost(WAIT).until(() -> outstanding(session) == 0);
     assertThat(recordsOf(session)).isOne();
+    assertThat(IssuedRecords.of(session)).hasSize(1);
   }
 
   @Test
@@ -171,5 +186,23 @@ class ChargeDetailRecordIssuerTest {
             "server.port=0")
         .properties(StripeMock.properties())
         .run();
+  }
+
+  /** The records whose event was published and committed, as a listener of another module sees. */
+  @TestConfiguration(proxyBeanMethods = false)
+  static class IssuedRecords {
+
+    private static final Queue<ChargeDetailRecordIssued> ISSUED = new ConcurrentLinkedQueue<>();
+
+    static List<ChargeDetailRecordIssued> of(SessionCompleted session) {
+      return ISSUED.stream()
+          .filter(issued -> issued.transactionId() == session.transactionId())
+          .toList();
+    }
+
+    @TransactionalEventListener
+    void on(ChargeDetailRecordIssued issued) {
+      ISSUED.add(issued);
+    }
   }
 }
