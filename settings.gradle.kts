@@ -32,4 +32,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "chargehub-csms"
 
-include("ocpp-protocol", "csms-app", "charge-point-simulator")
+include("ocpp-protocol", "csms-app", "charge-point-simulator", "payment-provider-simulator")
