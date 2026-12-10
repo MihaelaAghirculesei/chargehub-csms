@@ -89,6 +89,19 @@ public final class ProviderError extends RuntimeException {
         null);
   }
 
+  static ProviderError idempotencyKeyReused(String key) {
+    return new ProviderError(
+        400,
+        "idempotency_error",
+        null,
+        null,
+        null,
+        "Keys for idempotent requests can only be used with the same parameters they were first"
+            + " used with: "
+            + key,
+        null);
+  }
+
   /** A request the simulator does not support, such as a payment intent captured automatically. */
   public static ProviderError invalidRequest(String param, String message) {
     return new ProviderError(

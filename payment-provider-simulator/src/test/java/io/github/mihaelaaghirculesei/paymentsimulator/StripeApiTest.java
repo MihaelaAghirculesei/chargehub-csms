@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.stripe.StripeClient;
 import com.stripe.exception.AuthenticationException;
 import com.stripe.exception.CardException;
+import com.stripe.exception.IdempotencyException;
 import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
@@ -75,6 +76,23 @@ class StripeApiTest {
         stripe.v1().paymentIntents().cancel(intent.getId(), key("cancel-" + intent.getId()));
 
     assertThat(canceled.getStatus()).isEqualTo("canceled");
+  }
+
+  @Test
+  void answersARequestSentAgainWithTheFirstAnswer() throws StripeException {
+    PaymentIntent first = authorize(PaymentProvider.CARD_VISA, "authorize-twice");
+
+    PaymentIntent again = authorize(PaymentProvider.CARD_VISA, "authorize-twice");
+
+    assertThat(again.getId()).isEqualTo(first.getId());
+  }
+
+  @Test
+  void refusesAKeySentAgainWithOtherParameters() throws StripeException {
+    authorize(PaymentProvider.CARD_VISA, "authorize-reused");
+
+    assertThatThrownBy(() -> authorize(PaymentProvider.CARD_INSUFFICIENT_FUNDS, "authorize-reused"))
+        .isInstanceOf(IdempotencyException.class);
   }
 
   @Test
