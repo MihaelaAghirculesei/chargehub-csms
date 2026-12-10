@@ -1,0 +1,149 @@
+package io.github.mihaelaaghirculesei.paymentsimulator.provider;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.mihaelaaghirculesei.paymentsimulator.provider.PaymentIntent.Status;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import org.junit.jupiter.api.Test;
+
+class PaymentProviderTest {
+
+  private static final Instant NOW = Instant.parse("2026-12-10T10:00:00Z");
+
+  private final PaymentProvider provider = new PaymentProvider(Clock.fixed(NOW, ZoneOffset.UTC));
+
+  @Test
+  void holdsTheAmountOnACardThatIsAuthorized() {
+    PaymentIntent intent = create(PaymentProvider.CARD_VISA);
+
+    assertThat(intent.status()).isEqualTo(Status.REQUIRES_CAPTURE);
+    assertThat(intent.amountCapturable()).isEqualTo(5_000);
+    assertThat(intent.id()).startsWith("pi_");
+    assertThat(intent.created()).isEqualTo(NOW);
+  }
+
+  @Test
+  void declinesACardAndKeepsTheIntentForAnotherCard() {
+    assertThatThrownBy(() -> create(PaymentProvider.CARD_DECLINED))
+        .isInstanceOfSatisfying(
+            ProviderError.class,
+            error -> {
+              assertThat(error.httpStatus()).isEqualTo(402);
+              assertThat(error.code()).isEqualTo("card_declined");
+              assertThat(error.declineCode()).isEqualTo("generic_decline");
+              assertThat(error.paymentIntent())
+                  .extracting(PaymentIntent::status)
+                  .isEqualTo(Status.REQUIRES_PAYMENT_METHOD);
+            });
+  }
+
+  @Test
+  void declinesACardWithoutFunds() {
+    assertThatThrownBy(() -> create(PaymentProvider.CARD_INSUFFICIENT_FUNDS))
+        .isInstanceOfSatisfying(
+            ProviderError.class,
+            error -> assertThat(error.declineCode()).isEqualTo("insufficient_funds"));
+  }
+
+  @Test
+  void refusesAPaymentMethodItDoesNotKnow() {
+    assertThatThrownBy(() -> create("pm_unknown"))
+        .isInstanceOfSatisfying(
+            ProviderError.class,
+            error -> {
+              assertThat(error.httpStatus()).isEqualTo(400);
+              assertThat(error.code()).isEqualTo("resource_missing");
+              assertThat(error.param()).isEqualTo("payment_method");
+            });
+  }
+
+  @Test
+  void capturesPartOfTheHoldAndGivesBackTheRest() {
+    PaymentIntent intent = create(PaymentProvider.CARD_VISA);
+
+    PaymentIntent captured = provider.capture(intent.id(), 490L);
+
+    assertThat(captured.status()).isEqualTo(Status.SUCCEEDED);
+    assertThat(captured.amountReceived()).isEqualTo(490);
+    assertThat(captured.amountCapturable()).isZero();
+  }
+
+  @Test
+  void capturesTheWholeHoldWithoutAnAmount() {
+    PaymentIntent intent = create(PaymentProvider.CARD_VISA);
+
+    assertThat(provider.capture(intent.id(), null).amountReceived()).isEqualTo(5_000);
+  }
+
+  @Test
+  void refusesToCaptureMoreThanTheHold() {
+    PaymentIntent intent = create(PaymentProvider.CARD_VISA);
+
+    assertThatThrownBy(() -> provider.capture(intent.id(), 5_001L))
+        .isInstanceOfSatisfying(
+            ProviderError.class, error -> assertThat(error.code()).isEqualTo("amount_too_large"));
+  }
+
+  @Test
+  void refusesToCaptureNothing() {
+    PaymentIntent intent = create(PaymentProvider.CARD_VISA);
+
+    assertThatThrownBy(() -> provider.capture(intent.id(), 0L))
+        .isInstanceOfSatisfying(
+            ProviderError.class, error -> assertThat(error.code()).isEqualTo("amount_too_large"));
+  }
+
+  @Test
+  void refusesToCancelTwice() {
+    PaymentIntent intent = create(PaymentProvider.CARD_VISA);
+    provider.cancel(intent.id());
+
+    assertThatThrownBy(() -> provider.cancel(intent.id()))
+        .isInstanceOfSatisfying(ProviderError.class, PaymentProviderTest::isUnexpectedState);
+  }
+
+  @Test
+  void cancelsAHold() {
+    PaymentIntent intent = create(PaymentProvider.CARD_VISA);
+
+    PaymentIntent canceled = provider.cancel(intent.id());
+
+    assertThat(canceled.status()).isEqualTo(Status.CANCELED);
+    assertThat(canceled.amountCapturable()).isZero();
+  }
+
+  @Test
+  void refusesToCaptureACanceledIntentOrToCancelACapturedOne() {
+    PaymentIntent canceled = create(PaymentProvider.CARD_VISA);
+    provider.cancel(canceled.id());
+    PaymentIntent captured = create(PaymentProvider.CARD_VISA);
+    provider.capture(captured.id(), null);
+
+    assertThatThrownBy(() -> provider.capture(canceled.id(), null))
+        .isInstanceOfSatisfying(ProviderError.class, PaymentProviderTest::isUnexpectedState);
+    assertThatThrownBy(() -> provider.cancel(captured.id()))
+        .isInstanceOfSatisfying(ProviderError.class, PaymentProviderTest::isUnexpectedState);
+  }
+
+  @Test
+  void answersAnIntentItDoesNotKnowWithNotFound() {
+    assertThatThrownBy(() -> provider.cancel("pi_unknown"))
+        .isInstanceOfSatisfying(
+            ProviderError.class, error -> assertThat(error.httpStatus()).isEqualTo(404));
+  }
+
+  private PaymentIntent create(String paymentMethod) {
+    return provider.create(request(paymentMethod));
+  }
+
+  private static CreatePaymentIntent request(String paymentMethod) {
+    return new CreatePaymentIntent(5_000, "eur", "cus_test", paymentMethod);
+  }
+
+  private static void isUnexpectedState(ProviderError error) {
+    assertThat(error.code()).isEqualTo("payment_intent_unexpected_state");
+  }
+}
