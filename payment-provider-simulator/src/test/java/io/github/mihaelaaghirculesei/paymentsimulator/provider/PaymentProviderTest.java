@@ -64,7 +64,7 @@ class PaymentProviderTest {
   void capturesPartOfTheHoldAndGivesBackTheRest() {
     PaymentIntent intent = create(PaymentProvider.CARD_VISA);
 
-    PaymentIntent captured = provider.capture(intent.id(), 490L);
+    PaymentIntent captured = provider.capture(intent.id(), 490L, null, "capture");
 
     assertThat(captured.status()).isEqualTo(Status.SUCCEEDED);
     assertThat(captured.amountReceived()).isEqualTo(490);
@@ -75,14 +75,15 @@ class PaymentProviderTest {
   void capturesTheWholeHoldWithoutAnAmount() {
     PaymentIntent intent = create(PaymentProvider.CARD_VISA);
 
-    assertThat(provider.capture(intent.id(), null).amountReceived()).isEqualTo(5_000);
+    assertThat(provider.capture(intent.id(), null, null, "capture").amountReceived())
+        .isEqualTo(5_000);
   }
 
   @Test
   void refusesToCaptureMoreThanTheHold() {
     PaymentIntent intent = create(PaymentProvider.CARD_VISA);
 
-    assertThatThrownBy(() -> provider.capture(intent.id(), 5_001L))
+    assertThatThrownBy(() -> provider.capture(intent.id(), 5_001L, null, "capture"))
         .isInstanceOfSatisfying(
             ProviderError.class, error -> assertThat(error.code()).isEqualTo("amount_too_large"));
   }
@@ -91,7 +92,7 @@ class PaymentProviderTest {
   void refusesToCaptureNothing() {
     PaymentIntent intent = create(PaymentProvider.CARD_VISA);
 
-    assertThatThrownBy(() -> provider.capture(intent.id(), 0L))
+    assertThatThrownBy(() -> provider.capture(intent.id(), 0L, null, "capture"))
         .isInstanceOfSatisfying(
             ProviderError.class, error -> assertThat(error.code()).isEqualTo("amount_too_large"));
   }
@@ -99,9 +100,9 @@ class PaymentProviderTest {
   @Test
   void refusesToCancelTwice() {
     PaymentIntent intent = create(PaymentProvider.CARD_VISA);
-    provider.cancel(intent.id());
+    provider.cancel(intent.id(), null, "cancel");
 
-    assertThatThrownBy(() -> provider.cancel(intent.id()))
+    assertThatThrownBy(() -> provider.cancel(intent.id(), null, "cancel"))
         .isInstanceOfSatisfying(ProviderError.class, PaymentProviderTest::isUnexpectedState);
   }
 
@@ -109,7 +110,7 @@ class PaymentProviderTest {
   void cancelsAHold() {
     PaymentIntent intent = create(PaymentProvider.CARD_VISA);
 
-    PaymentIntent canceled = provider.cancel(intent.id());
+    PaymentIntent canceled = provider.cancel(intent.id(), null, "cancel");
 
     assertThat(canceled.status()).isEqualTo(Status.CANCELED);
     assertThat(canceled.amountCapturable()).isZero();
@@ -118,25 +119,69 @@ class PaymentProviderTest {
   @Test
   void refusesToCaptureACanceledIntentOrToCancelACapturedOne() {
     PaymentIntent canceled = create(PaymentProvider.CARD_VISA);
-    provider.cancel(canceled.id());
+    provider.cancel(canceled.id(), null, "cancel");
     PaymentIntent captured = create(PaymentProvider.CARD_VISA);
-    provider.capture(captured.id(), null);
+    provider.capture(captured.id(), null, null, "capture");
 
-    assertThatThrownBy(() -> provider.capture(canceled.id(), null))
+    assertThatThrownBy(() -> provider.capture(canceled.id(), null, null, "capture"))
         .isInstanceOfSatisfying(ProviderError.class, PaymentProviderTest::isUnexpectedState);
-    assertThatThrownBy(() -> provider.cancel(captured.id()))
+    assertThatThrownBy(() -> provider.cancel(captured.id(), null, "cancel"))
         .isInstanceOfSatisfying(ProviderError.class, PaymentProviderTest::isUnexpectedState);
   }
 
   @Test
   void answersAnIntentItDoesNotKnowWithNotFound() {
-    assertThatThrownBy(() -> provider.cancel("pi_unknown"))
+    assertThatThrownBy(() -> provider.cancel("pi_unknown", null, "cancel"))
         .isInstanceOfSatisfying(
             ProviderError.class, error -> assertThat(error.httpStatus()).isEqualTo(404));
   }
 
+  @Test
+  void answersAKeySentAgainWithTheFirstAnswer() {
+    PaymentIntent first = provider.create(request(PaymentProvider.CARD_VISA), "key-1", "create");
+
+    PaymentIntent again = provider.create(request(PaymentProvider.CARD_VISA), "key-1", "create");
+
+    assertThat(again).isEqualTo(first);
+  }
+
+  @Test
+  void answersAKeySentAgainWithTheFirstErrorToo() {
+    ProviderError first = createFailing("key-3");
+
+    assertThat(createFailing("key-3")).isSameAs(first);
+  }
+
+  @Test
+  void answersACaptureSentAgainAsTheFirstTimeWithoutCapturingTwice() {
+    PaymentIntent intent = create(PaymentProvider.CARD_VISA);
+    PaymentIntent first = provider.capture(intent.id(), 490L, "capture-key", "capture");
+
+    // Without the key, a second capture would fail: the intent is no longer waiting for one.
+    assertThat(provider.capture(intent.id(), 490L, "capture-key", "capture")).isEqualTo(first);
+  }
+
+  @Test
+  void refusesAKeySentAgainWithOtherParameters() {
+    provider.create(request(PaymentProvider.CARD_VISA), "key-2", "create amount=5000");
+
+    assertThatThrownBy(
+            () -> provider.create(request(PaymentProvider.CARD_VISA), "key-2", "create amount=1"))
+        .isInstanceOfSatisfying(
+            ProviderError.class, error -> assertThat(error.type()).isEqualTo("idempotency_error"));
+  }
+
   private PaymentIntent create(String paymentMethod) {
-    return provider.create(request(paymentMethod));
+    return provider.create(request(paymentMethod), null, "create");
+  }
+
+  private ProviderError createFailing(String key) {
+    try {
+      provider.create(request("pm_unknown"), key, "create");
+    } catch (ProviderError error) {
+      return error;
+    }
+    throw new AssertionError("The payment method is unknown, so the creation fails");
   }
 
   private static CreatePaymentIntent request(String paymentMethod) {
