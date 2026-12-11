@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: payment-provider-simulator
+  threads:
+    virtual:
+      enabled: true
+  jackson:
+    # Field names as the Stripe API writes them, such as amount_capturable.
+    property-naming-strategy: SNAKE_CASE
+
+server:
+  # Next to stripe-mock on 12111, so both can run on one machine.
+  port: 12112
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
