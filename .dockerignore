@@ -9,6 +9,7 @@
 !ocpp-protocol/
 !csms-app/
 !charge-point-simulator/
+!payment-provider-simulator/
 
 # Outputs of a local build would be stale inside the image.
 **/build/
