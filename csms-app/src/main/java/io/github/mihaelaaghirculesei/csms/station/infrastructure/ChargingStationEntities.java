@@ -10,4 +10,8 @@ interface ChargingStationEntities extends JpaRepository<ChargingStationEntity, S
   // Served by the partial index on last_seen_at where online.
   List<ChargingStationEntity> findByOnlineTrueAndLastSeenAtBeforeOrderByLastSeenAt(
       Instant cutoff, Limit limit);
+
+  // Keyset paging on the primary key: one index range scan per page, however deep, see
+  // docs/adr/0028. The projection leaves the connectors out of the query.
+  List<StationSummaryResponse> findByIdGreaterThanOrderById(String after, Limit limit);
 }

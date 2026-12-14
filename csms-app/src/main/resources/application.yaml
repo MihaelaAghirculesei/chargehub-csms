@@ -24,6 +24,10 @@ spring:
       # outstanding ones.
       completion-mode: delete
 
+springdoc:
+  # Every response body of the API is JSON; without it the document says any media type.
+  default-produces-media-type: application/json
+
 logging:
   structured:
     format:

@@ -1,5 +1,6 @@
 package io.github.mihaelaaghirculesei.csms;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -27,6 +28,29 @@ class OpenApiDocumentationTest {
         .jsonPath("$.openapi")
         .isEqualTo("3.1.0")
         .jsonPath("$.info.title")
+        .exists();
+  }
+
+  @Test
+  void describesTheStationsWithJsonBodiesAndProblemsForErrors() {
+    client
+        .get()
+        .uri("/v3/api-docs")
+        .exchange()
+        .expectBody()
+        .jsonPath("$.paths['/api/v1/stations'].get.operationId")
+        .isEqualTo("listStations")
+        .jsonPath("$.paths['/api/v1/stations'].get.parameters[?(@.name == 'limit')].schema.type")
+        .isEqualTo(List.of("integer"))
+        .jsonPath("$.paths['/api/v1/stations'].get.responses['200'].content['application/json']")
+        .exists()
+        .jsonPath(
+            "$.paths['/api/v1/stations'].get.responses['400'].content['application/problem+json']")
+        .exists()
+        .jsonPath("$.paths['/api/v1/stations/{id}'].get.operationId")
+        .isEqualTo("getStation")
+        .jsonPath(
+            "$.paths['/api/v1/stations/{id}'].get.responses['404'].content['application/problem+json']")
         .exists();
   }
 
