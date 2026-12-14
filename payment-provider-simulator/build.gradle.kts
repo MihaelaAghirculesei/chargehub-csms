@@ -16,6 +16,7 @@ dependencies {
     testImplementation(libs.spring.boot.starter.webmvc.test)
     // The official client is the judge of every answer, see docs/adr/0027.
     testImplementation(libs.stripe.java)
+    testImplementation(libs.awaitility)
     testImplementation(testFixtures(project(":ocpp-protocol")))
     testRuntimeOnly(libs.junit.platform.launcher)
 }
