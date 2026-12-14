@@ -117,6 +117,11 @@ public final class CsmsConnection implements AutoCloseable {
     requireValid(action, PayloadType.REQUEST, payload);
     Call call = new Call(UUID.randomUUID().toString(), action.wireName(), payload);
     CompletableFuture<CallResult> answer = pendingCalls.begin(chargePointId, call);
+    // After the close frame the JDK keeps the output open for a moment, so a send can still succeed
+    // and the call would wait for its whole timeout.
+    if (closed.getCount() == 0) {
+      pendingCalls.connectionClosed(chargePointId);
+    }
     String frame = CODEC.encode(call);
     send(Objects.requireNonNull(webSocket), frame);
     if (twice) {
@@ -194,8 +199,9 @@ public final class CsmsConnection implements AutoCloseable {
   }
 
   private void closed() {
-    pendingCalls.connectionClosed(chargePointId);
+    // Marked closed first: a call that begins after the pending calls were failed sees it.
     closed.countDown();
+    pendingCalls.connectionClosed(chargePointId);
   }
 
   private final class Listener implements WebSocket.Listener {
