@@ -40,17 +40,59 @@ class DemoDataTest {
   }
 
   @Test
-  void linksEachDemoTagToATestCard() {
+  void linksMostDemoTagsToACardThatIsAuthorizedAndAFewToOneThatIsDeclined() {
     assertThat(
             jdbc.sql(
                     """
-                    select count(*) from id_tag t
+                    select m.payment_method_id || '=' || count(*) from id_tag t
                     join payment_method m using (id_tag)
-                    where m.payment_method_id = 'pm_card_visa'
+                    group by m.payment_method_id
+                    order by m.payment_method_id
                     """)
-                .query(Long.class)
-                .single())
-        .isEqualTo(100);
+                .query(String.class)
+                .list())
+        .containsExactly("pm_card_chargeDeclined=10", "pm_card_visa=90");
+  }
+
+  @AfterEach
+  void restoreTheDemoCards() {
+    jdbc.sql(
+            """
+            update payment_method
+            set customer_id = 'cus_demo0007', payment_method_id = 'pm_card_visa'
+            where id_tag = 'DEMO-0007'
+            """)
+        .update();
+    jdbc.sql(
+            "update payment_method set payment_method_id = 'pm_card_visa' where id_tag = 'DEMO-0095'")
+        .update();
+    flyway.migrate();
+  }
+
+  @Test
+  void givesADemoTagTodaysCardButKeepsACardSetForAnotherCustomer() {
+    jdbc.sql(
+            "update payment_method set payment_method_id = 'pm_card_visa' where id_tag = 'DEMO-0095'")
+        .update();
+    jdbc.sql(
+            """
+            update payment_method
+            set customer_id = 'cus_real', payment_method_id = 'pm_real'
+            where id_tag = 'DEMO-0007'
+            """)
+        .update();
+
+    flyway.migrate();
+
+    assertThat(card("DEMO-0095")).isEqualTo("pm_card_chargeDeclined");
+    assertThat(card("DEMO-0007")).isEqualTo("pm_real");
+  }
+
+  private String card(String idTag) {
+    return jdbc.sql("select payment_method_id from payment_method where id_tag = :idTag")
+        .param("idTag", idTag)
+        .query(String.class)
+        .single();
   }
 
   @Test

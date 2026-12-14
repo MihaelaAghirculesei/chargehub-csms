@@ -57,7 +57,7 @@ jobs:
   compose:
     name: compose
     runs-on: ubuntu-24.04
-    # The images of the central system and the simulator are built here from scratch,
+    # The images of the central system and the simulators are built here from scratch,
     # dependencies included.
     timeout-minutes: 25
     steps:
