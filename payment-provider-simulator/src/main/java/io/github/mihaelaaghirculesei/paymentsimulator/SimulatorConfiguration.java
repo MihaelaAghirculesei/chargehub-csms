@@ -17,7 +17,7 @@ class SimulatorConfiguration implements WebMvcConfigurer {
 
   @Bean
   PaymentProvider paymentProvider(Clock clock) {
-    return new PaymentProvider(clock);
+    return new PaymentProvider(clock, event -> {});
   }
 
   @Override

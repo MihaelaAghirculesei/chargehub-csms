@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
@@ -15,6 +16,9 @@ import org.jspecify.annotations.Nullable;
  * <p>Every operation takes an idempotency key, or null for none, and a fingerprint of the request.
  * A key sent again with the same fingerprint gets the first answer, an error included, and the work
  * is not done twice. The same key with another fingerprint is refused.
+ *
+ * <p>A capture or a cancel raises an event, once: a request answered from its idempotency key
+ * raises none, as Stripe sends no second webhook for it.
  */
 public final class PaymentProvider {
 
@@ -26,11 +30,13 @@ public final class PaymentProvider {
       "pm_card_visa_chargeDeclinedInsufficientFunds";
 
   private final Clock clock;
+  private final Consumer<ProviderEvent> events;
   private final Map<String, PaymentIntent> intents = new ConcurrentHashMap<>();
   private final Map<String, Remembered> answers = new ConcurrentHashMap<>();
 
-  public PaymentProvider(Clock clock) {
+  public PaymentProvider(Clock clock, Consumer<ProviderEvent> events) {
     this.clock = clock;
+    this.events = events;
   }
 
   public PaymentIntent create(
@@ -44,15 +50,23 @@ public final class PaymentProvider {
       @Nullable String idempotencyKey,
       String fingerprint) {
     return once(
-        idempotencyKey, fingerprint, () -> move(id, intent -> intent.capture(amountToCapture)));
+        idempotencyKey,
+        fingerprint,
+        () ->
+            raise(
+                ProviderEvent.Type.PAYMENT_INTENT_SUCCEEDED,
+                move(id, intent -> intent.capture(amountToCapture))));
   }
 
   public PaymentIntent cancel(String id, @Nullable String idempotencyKey, String fingerprint) {
-    return once(idempotencyKey, fingerprint, () -> move(id, PaymentIntent::cancel));
+    return once(
+        idempotencyKey,
+        fingerprint,
+        () -> raise(ProviderEvent.Type.PAYMENT_INTENT_CANCELED, move(id, PaymentIntent::cancel)));
   }
 
   private PaymentIntent create(CreatePaymentIntent request) {
-    String id = "pi_" + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
+    String id = newId("pi_");
     return switch (request.paymentMethod()) {
       case CARD_VISA -> store(PaymentIntent.authorized(id, request, clock.instant()));
       case CARD_DECLINED -> declined(id, request, "generic_decline", "Your card was declined.");
@@ -67,6 +81,15 @@ public final class PaymentProvider {
       String id, CreatePaymentIntent request, String declineCode, String message) {
     PaymentIntent intent = store(PaymentIntent.declined(id, request, declineCode, clock.instant()));
     throw ProviderError.declined(intent, declineCode, message);
+  }
+
+  private PaymentIntent raise(ProviderEvent.Type type, PaymentIntent intent) {
+    events.accept(new ProviderEvent(newId("evt_"), type, intent, clock.instant()));
+    return intent;
+  }
+
+  private static String newId(String prefix) {
+    return prefix + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
   }
 
   private PaymentIntent store(PaymentIntent intent) {

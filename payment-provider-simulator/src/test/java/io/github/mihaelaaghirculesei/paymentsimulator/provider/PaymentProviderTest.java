@@ -7,13 +7,17 @@ import io.github.mihaelaaghirculesei.paymentsimulator.provider.PaymentIntent.Sta
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class PaymentProviderTest {
 
   private static final Instant NOW = Instant.parse("2026-12-10T10:00:00Z");
 
-  private final PaymentProvider provider = new PaymentProvider(Clock.fixed(NOW, ZoneOffset.UTC));
+  private final List<ProviderEvent> events = new ArrayList<>();
+  private final PaymentProvider provider =
+      new PaymentProvider(Clock.fixed(NOW, ZoneOffset.UTC), events::add);
 
   @Test
   void holdsTheAmountOnACardThatIsAuthorized() {
@@ -169,6 +173,55 @@ class PaymentProviderTest {
             () -> provider.create(request(PaymentProvider.CARD_VISA), "key-2", "create amount=1"))
         .isInstanceOfSatisfying(
             ProviderError.class, error -> assertThat(error.type()).isEqualTo("idempotency_error"));
+  }
+
+  @Test
+  void raisesAnEventWithTheCapturedIntent() {
+    PaymentIntent intent = create(PaymentProvider.CARD_VISA);
+
+    PaymentIntent captured = provider.capture(intent.id(), 490L, null, "capture");
+
+    assertThat(events)
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.type()).isEqualTo(ProviderEvent.Type.PAYMENT_INTENT_SUCCEEDED);
+          assertThat(event.intent()).isEqualTo(captured);
+          assertThat(event.id()).startsWith("evt_");
+          assertThat(event.created()).isEqualTo(NOW);
+        });
+  }
+
+  @Test
+  void raisesAnEventWithTheCanceledIntent() {
+    PaymentIntent intent = create(PaymentProvider.CARD_VISA);
+
+    PaymentIntent canceled = provider.cancel(intent.id(), null, "cancel");
+
+    assertThat(events)
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.type()).isEqualTo(ProviderEvent.Type.PAYMENT_INTENT_CANCELED);
+          assertThat(event.intent()).isEqualTo(canceled);
+        });
+  }
+
+  @Test
+  void raisesNoEventForAKeySentAgain() {
+    PaymentIntent intent = create(PaymentProvider.CARD_VISA);
+    provider.cancel(intent.id(), "cancel-key", "cancel");
+
+    provider.cancel(intent.id(), "cancel-key", "cancel");
+
+    assertThat(events).hasSize(1);
+  }
+
+  @Test
+  void raisesNoEventForAHoldOrADeclineOrAMoveThatFails() {
+    PaymentIntent intent = create(PaymentProvider.CARD_VISA);
+    assertThatThrownBy(() -> create(PaymentProvider.CARD_DECLINED));
+    assertThatThrownBy(() -> provider.capture(intent.id(), 9_999L, null, "capture"));
+
+    assertThat(events).isEmpty();
   }
 
   private PaymentIntent create(String paymentMethod) {
