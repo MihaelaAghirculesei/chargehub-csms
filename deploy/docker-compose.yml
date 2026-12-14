@@ -50,7 +50,8 @@ services:
       start_period: 30s
 
   # The mock server Stripe publishes. It checks requests against the Stripe API, keeps no state
-  # and needs no Stripe account (ADR 0025).
+  # and needs no Stripe account (ADR 0025). The dev profile points the central system at it when it
+  # runs on the host with bootRun; the containers below use the payment provider simulator.
   stripe-mock:
     image: stripe/stripe-mock:v0.207.0@sha256:aa542a16527a73c5f81a10d3654fa7a1dd5cb46b51606f8c0c05cf7e8b814484
     ports:
@@ -75,19 +76,18 @@ services:
       # The id tags DEMO-0001 to DEMO-0100 of the simulated charge points and a default tariff
       # (ADR 0019).
       SPRING_PROFILES_ACTIVE: demo
-      # stripe-mock accepts any test key, so this one is not a secret.
-      CHARGEHUB_PAYMENT_STRIPE_API_BASE: http://stripe-mock:12111
-      CHARGEHUB_PAYMENT_STRIPE_API_KEY: sk_test_stripemock
-      # stripe-mock sends no webhooks, so nothing is signed with this secret.
-      CHARGEHUB_PAYMENT_STRIPE_WEBHOOK_SECRET: whsec_stripemock
+      # The simulator accepts any test key and signs its webhooks with the demo secret, so neither
+      # is a secret (ADR 0027).
+      CHARGEHUB_PAYMENT_STRIPE_API_BASE: http://payment-simulator:12112
+      CHARGEHUB_PAYMENT_STRIPE_API_KEY: sk_test_simulator
+      CHARGEHUB_PAYMENT_STRIPE_WEBHOOK_SECRET: whsec_demo
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
-      # The image has no shell for a health check; it serves as soon as it runs.
-      stripe-mock:
-        condition: service_started
+      payment-simulator:
+        condition: service_healthy
     healthcheck:
       # Readiness turns true once the application accepts traffic, and false again on shutdown.
       test:
@@ -103,6 +103,39 @@ services:
       timeout: 3s
       retries: 30
       start_period: 30s
+
+  # Plays Stripe for the central system: holds, captures, declined test cards and signed webhooks
+  # (ADR 0027). Each webhook is sent twice, so every run of the demo shows that a repeated event
+  # changes nothing (ADR 0026).
+  payment-simulator:
+    profiles: [app, sim, chaos]
+    build:
+      context: ..
+      args:
+        MODULE: payment-provider-simulator
+        GRADLE_ARGS: ${IMAGE_GRADLE_ARGS:-}
+    image: chargehub/payment-provider-simulator:local
+    pull_policy: build
+    environment:
+      SIMULATOR_WEBHOOKS_URL: http://csms:8080/webhooks/stripe
+      SIMULATOR_WEBHOOKS_SECRET: whsec_demo
+      SIMULATOR_WEBHOOKS_DUPLICATE: "true"
+    ports:
+      - "127.0.0.1:12112:12112"
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/12112
+          && printf 'GET /actuator/health/readiness HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          && read -r status_line <&3
+          && [[ $$status_line == *" 200 "* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
 
   # The demo: `docker compose --profile sim up` starts 100 charge points against csms, and each
   # one charges with its own demo id tag. The sessions are short so that the demo shows them soon.

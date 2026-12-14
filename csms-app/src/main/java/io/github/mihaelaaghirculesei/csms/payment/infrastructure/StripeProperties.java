@@ -6,9 +6,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
  * How to reach Stripe. There is no default key: like the database, every environment says which
- * Stripe it uses, and the dev profile and the compose stack use stripe-mock.
+ * Stripe it uses: the dev profile uses stripe-mock, the compose stack the payment provider
+ * simulator (docs/adr/0027).
  *
- * @param apiBase another server that speaks the Stripe API, such as stripe-mock
+ * @param apiBase another server that speaks the Stripe API, such as stripe-mock or the simulator
  * @param webhookSecret signs the webhooks Stripe sends to this system, see docs/adr/0026
  */
 @ConfigurationProperties("chargehub.payment.stripe")
