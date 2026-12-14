@@ -8,7 +8,7 @@ Charging Station Management System for [ChargeHub](https://github.com/MihaelaAgh
 
 ## Status
 
-A charge point connects over OCPP 1.6J and is registered when it boots. The central system stores every charging station with its connectors, keeps their status up to date and marks a station offline when it goes silent. It authorizes id tags and records charging sessions with their meter values, also when they arrive late, twice or out of order. Each completed session is priced with a time-of-use tariff and gets one charge detail record with VAT.
+A charge point connects over OCPP 1.6J and is registered when it boots. The central system stores every charging station with its connectors, keeps their status up to date and marks a station offline when it goes silent. It authorizes id tags and records charging sessions with their meter values, also when they arrive late, twice or out of order. Each completed session is priced with a time-of-use tariff and gets one charge detail record with VAT, and is paid by card: an amount is held when it starts and the bill is captured when its record is issued.
 
 - **Done:**
   - Foundations: multi-module build, CI, quality gates, local infrastructure, database baseline, architecture tests.
@@ -18,7 +18,8 @@ A charge point connects over OCPP 1.6J and is registered when it boots. The cent
   - Authorization and charging sessions: id tags with their status, Authorize, StartTransaction, MeterValues and StopTransaction. Transaction ids come from the database, and a message sent again is recognised by its content and stored once ([ADR 0016](docs/adr/0016-transaction-identity-and-idempotency.md)). Each start, stop and reading keeps the time of the charge point and the time it was received, and a session whose clock drifts is flagged ([ADR 0017](docs/adr/0017-dual-timestamps-and-clock-gaps.md)). Energy registers that go backwards are found when the readings are read ([ADR 0018](docs/adr/0018-energy-registers-going-back.md)).
   - Offline transactions: a simulated charge point that loses its connection goes on charging and sends its transaction messages in order after the next boot. The compose demo charges with demo id tags that only a `demo` profile adds ([ADR 0019](docs/adr/0019-keep-demo-data-out-of-the-versioned-migrations.md)).
   - Tariffs and charge detail records: money is held as whole cents and rounded once ([ADR 0020](docs/adr/0020-represent-money-as-whole-cents-and-round-once.md)). A tariff modelled on OCPI 2.2.1 prices energy, time and a fee per session, with bands by time of day and day of week, and splits the energy of a session by its register readings ([ADR 0021](docs/adr/0021-price-sessions-with-an-ocpi-time-of-use-tariff.md)). Events between modules go through an outbox in PostgreSQL, so none is lost when the application stops ([ADR 0022](docs/adr/0022-deliver-module-events-through-the-event-publication-registry.md)). Every accepted session gets exactly one charge detail record, with VAT computed once on the total ([ADR 0023](docs/adr/0023-issue-one-charge-detail-record-per-completed-session.md)).
-- **Next:** payment with pre-authorization and capture.
+  - Payment: an orchestrated saga holds an amount on the card of the id tag when a session starts, captures the bill when its charge detail record is issued, gives back the rest of the hold, and releases holds that got no bill in time ([ADR 0025](docs/adr/0025-run-payments-as-an-orchestrated-saga.md)). Stripe webhooks are checked by their signature and applied once each, in any order, through an inbox ([ADR 0026](docs/adr/0026-receive-stripe-webhooks-through-an-inbox.md)). A payment provider simulator plays Stripe for the demo ([ADR 0027](docs/adr/0027-simulate-the-payment-provider-as-a-separate-service.md)).
+- **Next:** the versioned REST API for the ChargeHub dashboard, with server-sent events, remote start and stop, and Keycloak roles.
 
 ## Planned scope
 
@@ -36,7 +37,8 @@ A modular monolith on Spring Modulith ([ADR 0002](docs/adr/0002-modular-monolith
 | Module | Purpose |
 |---|---|
 | `ocpp-protocol` | OCPP-J codec, official OCPP 1.6 JSON schemas and validation, outbound call matching, typed messages; free of Spring |
-| `csms-app` | Spring Boot application. Spring Modulith modules: `ocpp` (WebSocket endpoint, connections, call routing), `station` (charging stations, connector status, offline detection), `authorization` (id tags, Authorize), `session` (transactions, meter values), `tariff` (tariffs, pricing of a session) and `billing` (charge detail records) |
+| `csms-app` | Spring Boot application. Spring Modulith modules: `ocpp` (WebSocket endpoint, connections, call routing), `station` (charging stations, connector status, offline detection), `authorization` (id tags, Authorize), `session` (transactions, meter values), `tariff` (tariffs, pricing of a session), `billing` (charge detail records) and `payment` (holds, captures and webhooks through Stripe) |
+| `payment-provider-simulator` | Plays the parts of the Stripe API the central system uses: payment intents with manual capture, test cards, idempotency keys and signed webhooks, kept in memory ([ADR 0027](docs/adr/0027-simulate-the-payment-provider-as-a-separate-service.md)) |
 | `charge-point-simulator` | Simulated charge points that speak OCPP only, through `ocpp-protocol` ([ADR 0010](docs/adr/0010-simulator-as-a-first-class-component.md)), one virtual thread each ([ADR 0011](docs/adr/0011-virtual-threads-for-simulated-charge-points.md)) |
 
 Module boundaries are enforced by tests: Spring Modulith verification and ArchUnit rules fail the build when one module reaches into another's internals.
@@ -64,16 +66,18 @@ CodeQL scans the code and SonarQube Cloud analyses every pull request. Test and 
 
 ### Demo with Docker only
 
-The central system and 100 simulated charge points, built from the repository. The first build downloads every dependency and takes several minutes.
+The central system, 100 simulated charge points and the payment provider simulator, built from the repository. The first build downloads every dependency and takes several minutes.
 
 ```bash
 cp deploy/.env.example deploy/.env    # then set the passwords
 docker compose -f deploy/docker-compose.yml --profile sim up -d --build
 deploy/check-simulated-charge-points.sh    # all 100 accepted, none reconnecting for a minute
-deploy/check-demo-sessions.sh              # every charge point charged, with meter values
+deploy/check-demo-sessions.sh              # every charge point charged, was billed and paid
 ```
 
 The charge points also charge: each one presents its own id tag, `DEMO-0001` for `SIM-0001`, and runs one short session after the other, sending meter values while it charges. The central system knows these tags because compose runs it with the `demo` profile, which adds them to the database. The normal migrations never do ([ADR 0019](docs/adr/0019-keep-demo-data-out-of-the-versioned-migrations.md)). CI runs both checks on every change.
+
+Every session is paid too. The demo tags `DEMO-0001` to `DEMO-0090` pay with the test card that is authorized (`pm_card_visa`), `DEMO-0091` to `DEMO-0100` with the one that is declined (`pm_card_chargeDeclined`). The central system talks to the payment provider simulator exactly as it talks to Stripe: when a session starts it holds 50.00 EUR on the card, and when the charge detail record is issued it captures the bill and gives back the rest. After each capture the simulator sends the signed `payment_intent.succeeded` webhook, and in the demo it sends each webhook twice: the second one is recognised by its event id and changes nothing. The check fails when a session with the authorized card was billed but not paid, when a session with the declined card has a payment in another state, or when a capture got no webhook.
 
 The same charge points can misbehave on purpose: with the `chaos` profile their connections drop at random, some calls arrive twice, connectors go to `Faulted` for a while and clocks run off by a few minutes (`charge-point-simulator/src/main/resources/application-chaos.yaml`). A charge point that loses its connection while charging goes on charging, keeps its transaction messages and sends them in order after the next boot (`chargehub.simulator.sessions.offline-transactions`, off by default).
 
@@ -124,9 +128,26 @@ Given id tags, the charge points also charge, one session after the other:
 
 The tags go to the charge points in turn, and the central system accepts only the tags it knows. A tag cannot charge at two charge points at the same time, so for many charge points `--chargehub.simulator.sessions.id-tag-prefix=DEMO-` gives each one a tag of its own: `SIM-0001` presents `DEMO-0001`. Each session authorizes the tag, starts a transaction, charges at 11 kW for 5 minutes and stops, with a pause of 1 minute before the next one (`chargehub.simulator.sessions.power-watts`, `.duration`, `.idle-time`). While charging it sends its energy register every minute (`.meter-value-interval`). The status of the connector follows the session, and its energy register only goes up.
 
+### Payments against a Stripe test account
+
+The central system speaks the real Stripe API, so it runs against a Stripe account in test mode with configuration only:
+
+```bash
+export CHARGEHUB_PAYMENT_STRIPE_API_BASE=https://api.stripe.com
+export CHARGEHUB_PAYMENT_STRIPE_API_KEY=sk_test_...          # the test key of the account
+stripe listen --forward-to localhost:8080/webhooks/stripe     # prints the webhook signing secret
+export CHARGEHUB_PAYMENT_STRIPE_WEBHOOK_SECRET=whsec_...
+```
+
+The demo customers `cus_demo0001` and so on do not exist in that account: create test customers and point the rows of the `payment_method` table at them. Without any of this, the `dev` profile uses stripe-mock from the compose stack, which checks each request against the Stripe API but always answers that the card needs another payment method, so every payment is declined.
+
 ## Known limitations
 
 - Meter values are kept in one table with an index per session and time, not in monthly partitions. At the volume this project runs, the index is enough; partitions would add a job that creates them ahead of time, for a gain that shows only with years of readings.
+
+- A session whose card is declined still charges and gets its charge detail record; nothing stops it yet ([#232](https://github.com/MihaelaAghirculesei/chargehub-csms/issues/232)).
+- The hold is a fixed amount (`chargehub.payment.pre-authorization.amount`, 50.00 EUR). A bill above it is captured up to the hold and the difference is recorded, not charged.
+- The payment provider simulator keeps its state in memory: payment intents and webhooks waiting for a retry are lost when it restarts. It knows three test cards and no 3-D Secure.
 
 ## Out of scope
 
