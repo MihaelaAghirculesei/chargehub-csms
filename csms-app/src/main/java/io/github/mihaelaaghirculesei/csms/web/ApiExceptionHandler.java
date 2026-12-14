@@ -25,7 +25,8 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   // Without it an unexpected failure would get the error body of Spring Boot instead.
   @ExceptionHandler(Exception.class)
   @Nullable ResponseEntity<Object> handleUnexpected(Exception e, WebRequest request) {
-    log.atError().setCause(e).log("A request failed: {}", request.getDescription(false));
+    // The path is left out: the client chose it, so it could forge lines of the log.
+    log.atError().setCause(e).log("A request failed");
     HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
     // The cause stays in the log: the client cannot act on it, and it may show internals.
     ProblemDetail body = ProblemDetail.forStatusAndDetail(status, "The request failed on our side");
