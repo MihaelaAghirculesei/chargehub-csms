@@ -37,7 +37,39 @@ jobs:
       # Also validates the wrapper jar checksum and caches Gradle state.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
+      # Every change to the API shows up as a diff of its contract. Here the diff must not break a
+      # client of the version it changes; a breaking change needs a new version (docs/adr/0028).
+      - name: Take the API contract of the target branch
+        id: base-contract
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        # Inside the workspace, which the container of the next step can read.
+        run: |
+          mkdir -p build
+          if git show "origin/$BASE_REF:docs/api/openapi.yaml" > build/base-openapi.yaml; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the API contract for breaking changes
+        if: ${{ steps.base-contract.outputs.exists == 'true' }}
+        uses: oasdiff/oasdiff-action/breaking@e121779cea29e45c91eb4c399bc45a53efddf584 # v0.2.6
+        with:
+          base: build/base-openapi.yaml
+          revision: docs/api/openapi.yaml
+          fail-on: ERR
+          # The contract stays in CI: no upload to the oasdiff website and no comment on the PR.
+          review: false
+          github-token: ''
+
       - run: ./gradlew build
+
+      # The build has just checked that the contract matches the code.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openapi
+          path: docs/api/openapi.yaml
+          retention-days: 90
 
       # Without the token there is nothing to report to, so the step is skipped instead of failing.
       - name: SonarQube Cloud analysis
