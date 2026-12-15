@@ -22,6 +22,22 @@ class PageQueryTest {
   }
 
   @Test
+  void readsANumericKey() {
+    assertThat(PageQuery.of(PageQuery.encode("1207"), 20).afterAsInt()).isEqualTo(1207);
+    assertThat(PageQuery.of(null, 20).afterAsInt()).isNull();
+  }
+
+  @Test
+  void refusesANumericKeyThatIsNotANumber() {
+    PageQuery query = PageQuery.of(PageQuery.encode("CP-1"), 20);
+
+    assertThatThrownBy(query::afterAsInt)
+        .isInstanceOfSatisfying(
+            ResponseStatusException.class,
+            e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+  }
+
+  @Test
   void fetchesOneRowMoreThanThePage() {
     assertThat(PageQuery.of(null, 20).fetchLimit().max()).isEqualTo(21);
   }
