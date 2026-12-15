@@ -8,12 +8,19 @@ import io.github.mihaelaaghirculesei.ocpp.message.BootNotificationResponse;
 import io.github.mihaelaaghirculesei.ocpp.message.ChargePointStatus;
 import io.github.mihaelaaghirculesei.ocpp.message.HeartbeatResponse;
 import io.github.mihaelaaghirculesei.ocpp.message.IdTagInfo;
+import io.github.mihaelaaghirculesei.ocpp.message.OcppMessages;
 import io.github.mihaelaaghirculesei.ocpp.message.RegistrationStatus;
+import io.github.mihaelaaghirculesei.ocpp.message.RemoteStartStopStatus;
+import io.github.mihaelaaghirculesei.ocpp.message.RemoteStartTransactionRequest;
+import io.github.mihaelaaghirculesei.ocpp.message.RemoteStartTransactionResponse;
+import io.github.mihaelaaghirculesei.ocpp.message.RemoteStopTransactionRequest;
+import io.github.mihaelaaghirculesei.ocpp.message.RemoteStopTransactionResponse;
 import io.github.mihaelaaghirculesei.ocpp.message.StartTransactionRequest;
 import io.github.mihaelaaghirculesei.ocpp.message.StartTransactionResponse;
 import io.github.mihaelaaghirculesei.ocpp.message.StatusNotificationRequest;
 import io.github.mihaelaaghirculesei.ocpp.message.StopTransactionResponse;
 import io.github.mihaelaaghirculesei.ocpp.payload.Action;
+import io.github.mihaelaaghirculesei.simulator.chargepoint.CsmsConnection.Command;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Clock;
@@ -21,6 +28,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -191,7 +199,7 @@ public final class ChargePoint {
       }
       while (!Thread.currentThread().isInterrupted()) {
         Deadline step = chargingStep;
-        waitOrFail(
+        obeyOrWait(
             connection, (step == null ? heartbeat : Deadline.earliest(heartbeat, step)).left());
         // Only a passed deadline acts, so the loop stays right once other deadlines share it.
         if (heartbeat.passed()) {
@@ -227,7 +235,10 @@ public final class ChargePoint {
         return interval;
       }
       log.info("Charge point {} is {}, booting again in {}", id, response.status(), interval);
-      waitOrFail(connection, interval);
+      Deadline bootAgain = Deadline.after(interval);
+      while (!bootAgain.passed()) {
+        obeyOrWait(connection, bootAgain.left());
+      }
     }
   }
 
@@ -333,11 +344,47 @@ public final class ChargePoint {
         : connection.call(action, request, responseType);
   }
 
-  // Waiting on the connection instead of sleeping notices a lost connection at once.
-  private static void waitOrFail(CsmsConnection connection, Duration interval)
+  /**
+   * Waits for the given time, or until a command of the central system arrived and was carried out.
+   * Waiting on the connection instead of sleeping notices a lost connection at once.
+   */
+  private void obeyOrWait(CsmsConnection connection, Duration interval)
       throws InterruptedException {
-    if (connection.awaitClosed(interval)) {
-      throw new SessionFailedException("Connection lost", null);
+    Optional<Command> command = connection.nextCommand(interval);
+    if (command.isPresent()) {
+      obey(connection, command.get());
     }
+  }
+
+  // Runs on the thread of the charge point, so a command never races a step of the session.
+  private void obey(CsmsConnection connection, Command command) {
+    Charging session = charging;
+    boolean accepted;
+    Object answer;
+    switch (command.action()) {
+      case REMOTE_START_TRANSACTION -> {
+        RemoteStartTransactionRequest start =
+            OcppMessages.read(command.payload(), RemoteStartTransactionRequest.class);
+        accepted = session != null && session.remoteStart(start.idTag(), start.connectorId());
+        answer = new RemoteStartTransactionResponse(status(accepted));
+      }
+      case REMOTE_STOP_TRANSACTION -> {
+        RemoteStopTransactionRequest stop =
+            OcppMessages.read(command.payload(), RemoteStopTransactionRequest.class);
+        accepted = session != null && session.remoteStop(stop.transactionId());
+        answer = new RemoteStopTransactionResponse(status(accepted));
+      }
+      default -> throw new IllegalArgumentException("Not a command: " + command.action());
+    }
+    log.info("Charge point {} answers {} with {}", id, command.action(), status(accepted));
+    // Answered before the step it causes is sent, as OCPP 1.6 asks.
+    connection.answer(command, answer);
+    if (accepted) {
+      chargingStep = Deadline.after(Duration.ZERO);
+    }
+  }
+
+  private static RemoteStartStopStatus status(boolean accepted) {
+    return accepted ? RemoteStartStopStatus.ACCEPTED : RemoteStartStopStatus.REJECTED;
   }
 }

@@ -32,6 +32,19 @@ class ConnectorsTest {
   }
 
   @Test
+  void isFreeOnlyWhenItExistsWorksAndHasNoSession() {
+    Connectors connectors = new Connectors(2);
+    connectors.use(1, ChargePointStatus.CHARGING, NOW);
+
+    assertThat(connectors.isFree(1)).isFalse();
+    assertThat(connectors.isFree(2)).isTrue();
+    assertThat(connectors.isFree(0)).isFalse();
+    assertThat(connectors.isFree(3)).isFalse();
+    connectors.advance(ALWAYS_FAULTS, random, NOW);
+    assertThat(connectors.isFree(2)).isFalse();
+  }
+
+  @Test
   void changesNothingWithoutFaults() {
     assertThat(new Connectors(2).advance(FaultPolicy.NONE, random, NOW)).isEmpty();
   }

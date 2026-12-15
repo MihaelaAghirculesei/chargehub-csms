@@ -17,14 +17,18 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.time.Duration;
+import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -36,16 +40,29 @@ import tools.jackson.databind.node.ObjectNode;
 /** The WebSocket of one charge point to the central system. Thread-safe. */
 public final class CsmsConnection implements AutoCloseable {
 
+  /** A call of the central system that the charge point must answer. */
+  public record Command(String messageId, Action action, ObjectNode payload) {}
+
   static final String SUBPROTOCOL = "ocpp1.6";
+
+  /** The calls of the central system the simulator acts on; every other one is refused. */
+  static final Set<Action> COMMANDS =
+      EnumSet.of(Action.REMOTE_START_TRANSACTION, Action.REMOTE_STOP_TRANSACTION);
 
   private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
   private static final FrameCodec CODEC = new FrameCodec();
   private static final PayloadValidator VALIDATOR = PayloadValidator.ocpp16();
   private static final Logger log = LoggerFactory.getLogger(CsmsConnection.class);
+  // Put in the queue when the connection closes, to wake whoever waits for a command.
+  private static final Command CLOSED =
+      new Command("", Action.HEARTBEAT, JsonNodeFactory.instance.objectNode());
 
   private final String chargePointId;
   private final PendingCalls pendingCalls;
   private final CountDownLatch closed = new CountDownLatch(1);
+  // Commands are read on the thread of the WebSocket and carried out on the thread of the charge
+  // point, the only one that changes its state.
+  private final BlockingQueue<Command> commands = new LinkedBlockingQueue<>();
   private final Object sendLock = new Object();
   // The JDK client refuses a send while the previous one is still running, so sends are chained.
   private CompletableFuture<?> lastSend = CompletableFuture.completedFuture(null);
@@ -149,6 +166,36 @@ public final class CsmsConnection implements AutoCloseable {
   }
 
   /**
+   * Waits for the next command of the central system, at most for the given time.
+   *
+   * @return the command, or empty when the time passed first
+   * @throws SessionFailedException when the connection closes
+   */
+  public Optional<Command> nextCommand(Duration timeout) throws InterruptedException {
+    Command command = commands.poll(timeout.toNanos(), TimeUnit.NANOSECONDS);
+    // The connection is marked closed before CLOSED is queued, so this catches it too.
+    if (closed.getCount() == 0) {
+      // Left for the next wait, which must fail as well.
+      commands.offer(CLOSED);
+      throw new SessionFailedException("Connection lost", null);
+    }
+    return Optional.ofNullable(command);
+  }
+
+  /**
+   * Answers a command. An answer that breaks its schema fails the session, as a call does.
+   *
+   * @throws SessionFailedException when the answer is not valid
+   */
+  public void answer(Command command, Object response) {
+    ObjectNode payload = OcppMessages.write(response);
+    requireValid(command.action(), PayloadType.RESPONSE, payload);
+    send(
+        Objects.requireNonNull(webSocket),
+        CODEC.encode(new CallResult(command.messageId(), payload)));
+  }
+
+  /**
    * Drops the connection after the given time without a close frame, as a failing network would.
    * Calls in progress fail at once, as they do when the central system closes the connection.
    */
@@ -202,6 +249,7 @@ public final class CsmsConnection implements AutoCloseable {
     // Marked closed first: a call that begins after the pending calls were failed sees it.
     closed.countDown();
     pendingCalls.connectionClosed(chargePointId);
+    commands.offer(CLOSED);
   }
 
   private final class Listener implements WebSocket.Listener {
@@ -235,21 +283,45 @@ public final class CsmsConnection implements AutoCloseable {
             case CallResult result -> pendingCalls.answer(chargePointId, result);
             case CallError error -> pendingCalls.answer(chargePointId, error);
             case Call call -> {
-              // Answering at once spares the central system its call timeout.
-              send(
-                  webSocket,
-                  CODEC.encode(
-                      new CallError(
-                          call.messageId(),
-                          ErrorCode.NOT_IMPLEMENTED,
-                          "Not supported by the simulator",
-                          JsonNodeFactory.instance.objectNode())));
+              received(webSocket, call);
               yield true;
             }
           };
       if (!matched && !frame.messageId().equals(duplicated.get())) {
         log.warn("Dropping an answer to {} that matches no outstanding call", chargePointId);
       }
+    }
+
+    private void received(WebSocket webSocket, Call call) {
+      Optional<Action> action = Action.fromWireName(call.action());
+      if (action.isEmpty() || !COMMANDS.contains(action.get())) {
+        // Answering at once spares the central system its call timeout. OCPP-J 1.6 tells an
+        // action it does not know from one it knows but does not support.
+        refuse(
+            webSocket,
+            call,
+            action.isEmpty() ? ErrorCode.NOT_IMPLEMENTED : ErrorCode.NOT_SUPPORTED,
+            "Not supported by the simulator");
+        return;
+      }
+      Optional<PayloadViolation> violation =
+          VALIDATOR.validate(call.action(), PayloadType.REQUEST, call.payload());
+      if (violation.isPresent()) {
+        refuse(webSocket, call, violation.get().errorCode(), violation.get().description());
+        return;
+      }
+      commands.add(new Command(call.messageId(), action.get(), call.payload()));
+    }
+
+    private void refuse(WebSocket webSocket, Call call, ErrorCode errorCode, String description) {
+      send(
+          webSocket,
+          CODEC.encode(
+              new CallError(
+                  call.messageId(),
+                  errorCode,
+                  description,
+                  JsonNodeFactory.instance.objectNode())));
     }
 
     @Override

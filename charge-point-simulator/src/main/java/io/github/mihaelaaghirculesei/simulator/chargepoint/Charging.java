@@ -50,6 +50,8 @@ final class Charging {
     CHARGE,
     METER,
     FINISH,
+    // Finishing before the planned energy was delivered, because the central system asked.
+    INTERRUPT,
     STOP,
     RELEASE
   }
@@ -61,6 +63,8 @@ final class Charging {
   private final Connectors connectors;
   private final Clock clock;
   private Step step = Step.AUTHORIZE;
+  // The tag of the session: the one of the plan, or the one of a remote start.
+  private String idTag;
   private int connectorId;
   private int transactionId;
   private Reason stopReason = Reason.LOCAL;
@@ -80,6 +84,7 @@ final class Charging {
     this.plan = plan;
     this.connectors = connectors;
     this.clock = clock;
+    this.idTag = plan.idTag();
   }
 
   /** The wait before the first step. */
@@ -108,6 +113,7 @@ final class Charging {
         deliverUntil(meterStart + plan.energyWattHours());
         yield report(link, ChargePointStatus.FINISHING, Step.STOP, Duration.ZERO);
       }
+      case INTERRUPT -> report(link, ChargePointStatus.FINISHING, Step.STOP, Duration.ZERO);
       case STOP -> stop(link);
       case RELEASE -> {
         step = Step.AUTHORIZE;
@@ -117,17 +123,61 @@ final class Charging {
     };
   }
 
+  /**
+   * Takes a RemoteStartTransaction: a session starts for the tag when no session is in progress and
+   * the connector is free. The tag is not authorized first, as with AuthorizeRemoteTxRequests set
+   * to false; the central system still answers for it in StartTransaction.conf.
+   *
+   * @param connectorId the connector asked for; null lets the charge point choose
+   * @return whether the session starts; the caller makes the next step due at once
+   */
+  boolean remoteStart(String idTag, @Nullable Integer connectorId) {
+    if (step != Step.AUTHORIZE) {
+      return false;
+    }
+    OptionalInt connector =
+        connectorId == null
+            ? connectors.free()
+            : connectors.isFree(connectorId) ? OptionalInt.of(connectorId) : OptionalInt.empty();
+    if (connector.isEmpty()) {
+      return false;
+    }
+    log.info("Charge point {} starts charging for tag {} on request", chargePointId, idTag);
+    this.idTag = idTag;
+    this.connectorId = connector.getAsInt();
+    step = Step.PREPARE;
+    return true;
+  }
+
+  /**
+   * Takes a RemoteStopTransaction: the transaction stops when it is the one charging now.
+   *
+   * @return whether it stops; the caller makes the next step due at once
+   */
+  boolean remoteStop(int transactionId) {
+    boolean charging = step == Step.CHARGE || step == Step.METER || step == Step.FINISH;
+    if (!charging || transactionId != this.transactionId) {
+      return false;
+    }
+    log.info("Charge point {} stops transaction {} on request", chargePointId, transactionId);
+    // A reading built but not sent yet would only repeat the meterStop of the stop.
+    reading = null;
+    stopReason = Reason.REMOTE;
+    step = Step.INTERRUPT;
+    return true;
+  }
+
   private Duration authorize(Link link) throws InterruptedException {
+    idTag = plan.idTag();
     OptionalInt free = connectors.free();
     if (free.isEmpty()) {
       return plan.idleTime();
     }
     AuthorizeResponse answer =
-        link.call(Action.AUTHORIZE, new AuthorizeRequest(plan.idTag()), AuthorizeResponse.class);
+        link.call(Action.AUTHORIZE, new AuthorizeRequest(idTag), AuthorizeResponse.class);
     AuthorizationStatus status = answer.idTagInfo().status();
     if (status != AuthorizationStatus.ACCEPTED) {
-      log.info(
-          "Charge point {} does not charge: tag {} is {}", chargePointId, plan.idTag(), status);
+      log.info("Charge point {} does not charge: tag {} is {}", chargePointId, idTag, status);
       return plan.idleTime();
     }
     connectorId = free.getAsInt();
@@ -139,8 +189,7 @@ final class Charging {
     StartTransactionRequest start = pendingStart;
     if (start == null) {
       meterStart = connectors.register(connectorId);
-      start =
-          new StartTransactionRequest(connectorId, plan.idTag(), meterStart, null, clock.instant());
+      start = new StartTransactionRequest(connectorId, idTag, meterStart, null, clock.instant());
       pendingStart = start;
     }
     StartTransactionResponse answer =
@@ -162,7 +211,7 @@ final class Charging {
           "Charge point {} stops transaction {} at once: tag {} is {}",
           chargePointId,
           transactionId,
-          plan.idTag(),
+          idTag,
           status);
       stopReason = Reason.DE_AUTHORIZED;
       step = Step.STOP;
@@ -223,7 +272,8 @@ final class Charging {
     link.call(
         Action.STOP_TRANSACTION,
         new StopTransactionRequest(
-            plan.idTag(),
+            // Nobody presented a tag when the central system stopped the transaction.
+            stopReason == Reason.REMOTE ? null : idTag,
             connectors.register(connectorId),
             clock.instant(),
             transactionId,

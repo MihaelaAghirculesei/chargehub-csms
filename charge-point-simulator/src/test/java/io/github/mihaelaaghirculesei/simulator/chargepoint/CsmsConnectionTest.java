@@ -8,13 +8,19 @@ import io.github.mihaelaaghirculesei.ocpp.call.CallErrorException;
 import io.github.mihaelaaghirculesei.ocpp.call.ConnectionClosedException;
 import io.github.mihaelaaghirculesei.ocpp.frame.Call;
 import io.github.mihaelaaghirculesei.ocpp.frame.CallError;
+import io.github.mihaelaaghirculesei.ocpp.frame.CallResult;
 import io.github.mihaelaaghirculesei.ocpp.frame.ErrorCode;
 import io.github.mihaelaaghirculesei.ocpp.frame.OcppFrame;
 import io.github.mihaelaaghirculesei.ocpp.message.BootNotificationRequest;
 import io.github.mihaelaaghirculesei.ocpp.message.BootNotificationResponse;
+import io.github.mihaelaaghirculesei.ocpp.message.OcppMessages;
 import io.github.mihaelaaghirculesei.ocpp.message.RegistrationStatus;
+import io.github.mihaelaaghirculesei.ocpp.message.RemoteStartStopStatus;
+import io.github.mihaelaaghirculesei.ocpp.message.RemoteStopTransactionRequest;
+import io.github.mihaelaaghirculesei.ocpp.message.RemoteStopTransactionResponse;
 import io.github.mihaelaaghirculesei.ocpp.payload.Action;
 import io.github.mihaelaaghirculesei.simulator.FakeCentralSystem;
+import io.github.mihaelaaghirculesei.simulator.chargepoint.CsmsConnection.Command;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -84,19 +90,76 @@ class CsmsConnectionTest {
   }
 
   @Test
-  void dropsWhatItCannotUseAndAnswersUnsupportedCallsWithNotImplemented() throws Exception {
+  void dropsWhatItCannotUseAndRefusesTheCallsItDoesNotActOn() throws Exception {
     try (var _ = CsmsConnection.open(CLIENT, centralSystem.url(), "CP-1", WAIT)) {
       centralSystem.send("not a frame");
       centralSystem.send("[3,\"unknown-call\",{}]");
       centralSystem.send("[4,\"unknown-call\",\"InternalError\",\"\",{}]");
       centralSystem.send(
           new Call("reset-1", "Reset", JsonNodeFactory.instance.objectNode().put("type", "Soft")));
+      centralSystem.send(
+          new Call("unknown-1", "SelfDestruct", JsonNodeFactory.instance.objectNode()));
+
+      assertThat(refusal("reset-1")).isEqualTo(ErrorCode.NOT_SUPPORTED);
+      assertThat(refusal("unknown-1")).isEqualTo(ErrorCode.NOT_IMPLEMENTED);
+    }
+  }
+
+  @Test
+  void refusesACommandThatBreaksItsSchemaAndDoesNotPassItOn() throws Exception {
+    try (CsmsConnection connection = open(WAIT)) {
+      centralSystem.send(
+          new Call("stop-1", "RemoteStopTransaction", JsonNodeFactory.instance.objectNode()));
+
+      assertThat(refusal("stop-1")).isEqualTo(ErrorCode.OCCURRENCE_CONSTRAINT_VIOLATION);
+      assertThat(connection.nextCommand(Duration.ofMillis(200))).isEmpty();
+    }
+  }
+
+  @Test
+  void passesACommandOnAndSendsItsAnswer() throws Exception {
+    try (CsmsConnection connection = open(WAIT)) {
+      centralSystem.send(
+          new Call(
+              "stop-1",
+              "RemoteStopTransaction",
+              OcppMessages.write(new RemoteStopTransactionRequest(7))));
+
+      Command command = connection.nextCommand(WAIT).orElseThrow();
+      assertThat(command.action()).isEqualTo(Action.REMOTE_STOP_TRANSACTION);
+      assertThat(OcppMessages.read(command.payload(), RemoteStopTransactionRequest.class))
+          .isEqualTo(new RemoteStopTransactionRequest(7));
+
+      connection.answer(command, new RemoteStopTransactionResponse(RemoteStartStopStatus.ACCEPTED));
 
       OcppFrame answer = centralSystem.nextFrame(WAIT);
-      assertThat(answer).isInstanceOf(CallError.class);
-      assertThat(answer.messageId()).isEqualTo("reset-1");
-      assertThat(((CallError) answer).errorCode()).isEqualTo(ErrorCode.NOT_IMPLEMENTED);
+      assertThat(answer).isInstanceOf(CallResult.class);
+      assertThat(answer.messageId()).isEqualTo("stop-1");
+      assertThat(((CallResult) answer).payload().path("status").stringValue())
+          .isEqualTo("Accepted");
     }
+  }
+
+  @Test
+  void stopsWaitingForCommandsAtOnceWhenTheConnectionCloses() throws Exception {
+    try (CsmsConnection connection = open(LONG_TIMEOUT)) {
+      centralSystem.disconnect();
+
+      long start = System.nanoTime();
+      assertThatThrownBy(() -> connection.nextCommand(LONG_TIMEOUT))
+          .isInstanceOf(SessionFailedException.class);
+      // Every wait after the first one fails too.
+      assertThatThrownBy(() -> connection.nextCommand(LONG_TIMEOUT))
+          .isInstanceOf(SessionFailedException.class);
+      assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(WAIT);
+    }
+  }
+
+  private ErrorCode refusal(String messageId) throws InterruptedException {
+    OcppFrame answer = centralSystem.nextFrame(WAIT);
+    assertThat(answer).isInstanceOf(CallError.class);
+    assertThat(answer.messageId()).isEqualTo(messageId);
+    return ((CallError) answer).errorCode();
   }
 
   @Test
