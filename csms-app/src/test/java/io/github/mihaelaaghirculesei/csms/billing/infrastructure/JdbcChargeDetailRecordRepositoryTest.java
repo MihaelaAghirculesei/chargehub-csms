@@ -90,6 +90,20 @@ class JdbcChargeDetailRecordRepositoryTest {
         .isEqualTo(2);
   }
 
+  @Test
+  void readsBackTheRecordItStoredWithItsLinesInOrder() {
+    int transactionId = TRANSACTION_IDS.incrementAndGet();
+    ChargeDetailRecord stored = record(transactionId);
+    records.add(stored);
+
+    assertThat(records.find(transactionId)).contains(stored);
+  }
+
+  @Test
+  void findsNoRecordForATransactionWithoutOne() {
+    assertThat(records.find(TRANSACTION_IDS.incrementAndGet())).isEmpty();
+  }
+
   private static ChargeDetailRecord record(int transactionId) {
     return new ChargeDetailRecord(
         transactionId,
