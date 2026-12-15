@@ -27,6 +27,15 @@ spring:
 springdoc:
   # Every response body of the API is JSON; without it the document says any media type.
   default-produces-media-type: application/json
+  # The document is the contract for clients of the API. The Stripe webhook is not part of it.
+  paths-to-match: /api/**
+  # Sorted keys keep the committed document stable from one build to the next.
+  writer-with-order-by-keys: true
+  model-converters:
+    # Marks a field annotated @Nullable as nullable; the others are made required, see
+    # OpenApiConfiguration.
+    java-nullable-property-customizer:
+      enabled: true
 
 logging:
   structured:

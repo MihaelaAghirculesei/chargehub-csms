@@ -63,6 +63,11 @@ tasks.test {
     inputs.file(composeFile).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("chargehub.compose-file", composeFile.absolutePath)
 
+    // The OpenAPI contract the API is checked against; an edit to it reruns the tests.
+    val openApiFile = rootProject.file("docs/api/openapi.yaml")
+    inputs.file(openApiFile).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("chargehub.openapi-file", openApiFile.absolutePath)
+
     // Mockito otherwise attaches itself at runtime, which the JDK warns about and will disallow.
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${mockitoAgent.singleFile}") })
 }
