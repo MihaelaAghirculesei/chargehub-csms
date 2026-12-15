@@ -6,9 +6,99 @@ info:
 servers:
 - url: /
 tags:
+- description: Charging sessions and the energy they used
+  name: Sessions
 - description: Charging stations and the status of their connectors
   name: Stations
 paths:
+  /api/v1/sessions:
+    get:
+      operationId: listSessions
+      parameters:
+      - description: The nextCursor of the previous page; left out for the first page
+        in: query
+        name: cursor
+        required: false
+        schema:
+          type:
+          - string
+          - "null"
+      - description: How many sessions the page holds at most
+        in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          default: 20
+          maximum: 100
+          minimum: 1
+      - description: Only the sessions of this charging station
+        in: query
+        name: stationId
+        required: false
+        schema:
+          type:
+          - string
+          - "null"
+      - description: Only the sessions in this state
+        in: query
+        name: state
+        required: false
+        schema:
+          type:
+          - string
+          - "null"
+          enum:
+          - ACTIVE
+          - COMPLETED
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageSessionSummaryResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Bad Request
+      summary: "List the charging sessions, newest first"
+      tags:
+      - Sessions
+  /api/v1/sessions/{id}:
+    get:
+      operationId: getSession
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Bad Request
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Not Found
+      summary: Get a charging session
+      tags:
+      - Sessions
   /api/v1/stations:
     get:
       operationId: listStations
@@ -137,6 +227,19 @@ components:
       - id
       - reportedAt
       - status
+    CursorPageSessionSummaryResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SessionSummaryResponse"
+        nextCursor:
+          type:
+          - string
+          - "null"
+      required:
+      - items
     CursorPageStationSummaryResponse:
       type: object
       properties:
@@ -150,6 +253,20 @@ components:
           - "null"
       required:
       - items
+    EnergyUsedResponse:
+      type: object
+      properties:
+        measuredAt:
+          type: string
+          format: date-time
+          description: "When the register was read: the stop, the latest reading,\
+            \ or the start"
+        wattHours:
+          type: integer
+          format: int64
+      required:
+      - measuredAt
+      - wattHours
     ProblemDetail:
       type: object
       additionalProperties: true
@@ -177,6 +294,97 @@ components:
           format: uri
       required:
       - status
+    SessionResponse:
+      type: object
+      properties:
+        clockGapFlagged:
+          type: boolean
+          description: Whether a time of the station was far from the time it was
+            received
+        connectorId:
+          type: integer
+          format: int32
+        energyUsed:
+          $ref: "#/components/schemas/EnergyUsedResponse"
+        id:
+          type: integer
+          format: int32
+        idTag:
+          type: string
+        meterStartWh:
+          type: integer
+          format: int64
+          description: "The energy register at the start, in Wh"
+        startedAt:
+          type: string
+          format: date-time
+          description: By the clock of the charging station
+        state:
+          type: string
+          enum:
+          - ACTIVE
+          - COMPLETED
+        stationId:
+          type: string
+        stop:
+          description: Null while the session is active
+          oneOf:
+          - $ref: "#/components/schemas/StopResponse"
+          - type: "null"
+        tagStatus:
+          type: string
+          description: What the central system answered to the tag that started the
+            session
+          enum:
+          - ACCEPTED
+          - BLOCKED
+          - EXPIRED
+          - INVALID
+          - CONCURRENT_TX
+      required:
+      - clockGapFlagged
+      - connectorId
+      - energyUsed
+      - id
+      - idTag
+      - meterStartWh
+      - startedAt
+      - state
+      - stationId
+      - tagStatus
+    SessionSummaryResponse:
+      type: object
+      properties:
+        connectorId:
+          type: integer
+          format: int32
+        id:
+          type: integer
+          format: int32
+        idTag:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+          enum:
+          - ACTIVE
+          - COMPLETED
+        stationId:
+          type: string
+        stoppedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+      required:
+      - connectorId
+      - id
+      - idTag
+      - startedAt
+      - state
+      - stationId
     StationResponse:
       type: object
       properties:
@@ -234,3 +442,38 @@ components:
       - model
       - online
       - vendor
+    StopResponse:
+      type: object
+      properties:
+        idTag:
+          type:
+          - string
+          - "null"
+          description: "The tag that stopped the session, when a driver presented\
+            \ one"
+        meterStopWh:
+          type: integer
+          format: int64
+          description: "The energy register at the stop, in Wh"
+        reason:
+          type: string
+          enum:
+          - EMERGENCY_STOP
+          - EV_DISCONNECTED
+          - HARD_RESET
+          - LOCAL
+          - OTHER
+          - POWER_LOSS
+          - REBOOT
+          - REMOTE
+          - SOFT_RESET
+          - UNLOCK_COMMAND
+          - DE_AUTHORIZED
+        stoppedAt:
+          type: string
+          format: date-time
+          description: By the clock of the charging station
+      required:
+      - meterStopWh
+      - reason
+      - stoppedAt
