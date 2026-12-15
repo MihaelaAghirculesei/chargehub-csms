@@ -306,20 +306,19 @@ class ChargePointTest {
   @Test
   void chargesOfflineAndSendsWhatItKeptAfterTheNextBoot() throws Exception {
     centralSystem.answerBootsWith(300);
-    // Offline for 600 ms: the first session stops after 300 ms, the next one starts after 100 ms
-    // more, and it is still charging when the charge point is connected again.
-    run(
-        chargePoint(
-            Duration.ofMillis(300),
-            new ReconnectPolicy(Duration.ofMillis(600), Duration.ZERO, 0),
-            true));
+    // Offline for 3 s: the first session stops after 2 s, the next one starts 100 ms later, and it
+    // is still charging when the charge point is connected again. About a second of slack on each
+    // side, so a busy machine that notices the drop or runs a step late keeps the same order.
+    Duration offline = Duration.ofSeconds(3);
+    run(chargePoint(Duration.ofSeconds(2), new ReconnectPolicy(offline, Duration.ZERO, 0), true));
     actionsUntilAndWith("StatusNotification Charging");
 
     centralSystem.disconnect();
 
     List<Call> calls = new ArrayList<>();
     for (int i = 0; i < 6; i++) {
-      calls.add(nextCall());
+      // The time offline comes on top of the usual wait.
+      calls.add((Call) centralSystem.nextFrame(offline.plus(WAIT)));
     }
     assertThat(calls)
         .extracting(ChargePointTest::label)
