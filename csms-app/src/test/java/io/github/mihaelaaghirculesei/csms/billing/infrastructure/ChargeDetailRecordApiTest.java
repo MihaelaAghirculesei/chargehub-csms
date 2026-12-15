@@ -2,6 +2,7 @@ package io.github.mihaelaaghirculesei.csms.billing.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mihaelaaghirculesei.csms.TestAccessTokens;
 import io.github.mihaelaaghirculesei.csms.TestcontainersConfiguration;
 import io.github.mihaelaaghirculesei.csms.billing.domain.ChargeDetailRecord;
 import io.github.mihaelaaghirculesei.csms.billing.domain.ChargeDetailRecordRepository;
@@ -15,6 +16,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Currency;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -24,6 +26,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
@@ -37,7 +40,17 @@ class ChargeDetailRecordApiTest {
   private static final Currency EUR = Currency.getInstance("EUR");
   private static final Instant STARTED_AT = Instant.parse("2026-12-15T10:00:00Z");
 
-  @Autowired private RestTestClient client;
+  private RestTestClient client;
+
+  @BeforeEach
+  void signInAsViewer(@Autowired RestTestClient anonymous) {
+    client =
+        anonymous
+            .mutate()
+            .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + TestAccessTokens.viewer())
+            .build();
+  }
+
   @Autowired private ChargeDetailRecordRepository records;
 
   @Test

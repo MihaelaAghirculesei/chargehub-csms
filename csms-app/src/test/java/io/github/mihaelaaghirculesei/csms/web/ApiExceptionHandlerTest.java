@@ -29,4 +29,13 @@ class ApiExceptionHandlerTest {
               assertThat(problem.getDetail()).doesNotContain("secret");
             });
   }
+
+  @Test
+  void answersARoleRefusedInsideSpringMvcWithForbiddenAndNotWithAFailure() {
+    ResponseEntity<ProblemDetail> response = new ApiExceptionHandler().handleAccessDenied();
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(response.getBody()).isNotNull();
+    assertThat(response.getBody().getStatus()).isEqualTo(403);
+  }
 }

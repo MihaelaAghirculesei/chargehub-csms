@@ -1,0 +1,12 @@
+# Breaking changes of the API accepted on purpose, each with its reason. oasdiff skips a change
+# when a line here holds its method, its path and its message. Lines starting with # are comments.
+
+# 2026-12-15, #250: the API requires an access token. It had not been released and had no
+# clients, so the endpoints stay in v1 (docs/adr/0028, docs/adr/0029).
+GET /api/v1/charge-detail-records the endpoint no longer allows anonymous access and now only accepts `bearer`
+GET /api/v1/charge-detail-records/{id} the endpoint no longer allows anonymous access and now only accepts `bearer`
+GET /api/v1/sessions the endpoint no longer allows anonymous access and now only accepts `bearer`
+GET /api/v1/sessions/{id} the endpoint no longer allows anonymous access and now only accepts `bearer`
+GET /api/v1/sessions/{id}/payment the endpoint no longer allows anonymous access and now only accepts `bearer`
+GET /api/v1/stations the endpoint no longer allows anonymous access and now only accepts `bearer`
+GET /api/v1/stations/{id} the endpoint no longer allows anonymous access and now only accepts `bearer`

@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,6 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @RestController
 @Tag(name = "Payments", description = "The card payment of each charging session")
+// Reading needs the viewer role, which an operator has too (docs/adr/0029).
+@PreAuthorize("hasRole('viewer')")
 class SessionPaymentController {
 
   private final SessionPaymentRepository payments;

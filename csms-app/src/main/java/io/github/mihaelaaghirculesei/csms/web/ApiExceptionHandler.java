@@ -7,6 +7,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
@@ -20,7 +21,17 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
+  static final String FORBIDDEN_DETAIL = "The roles of the access token do not allow this request";
+
   private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+  // A role checked on a controller method is refused inside Spring MVC, where the security filters
+  // no longer see it. Without this the handler below would answer it as a failure of ours.
+  @ExceptionHandler(AccessDeniedException.class)
+  ResponseEntity<ProblemDetail> handleAccessDenied() {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+        .body(ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, FORBIDDEN_DETAIL));
+  }
 
   // Without it an unexpected failure would get the error body of Spring Boot instead.
   @ExceptionHandler(Exception.class)
