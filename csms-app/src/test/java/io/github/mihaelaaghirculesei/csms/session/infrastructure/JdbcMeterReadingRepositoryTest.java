@@ -198,6 +198,28 @@ class JdbcMeterReadingRepositoryTest {
             new RegisterReading(at(3), 1600));
   }
 
+  @Test
+  void readsTheLatestRegisterReadingOnItsOwn() {
+    int transactionId = session("METER-LATEST");
+    readings.addAll(
+        transactionId,
+        List.of(
+            energy(1, "1400"),
+            MeterReading.of(at(3), at(3), "1700", null, null, null, "Sample.Clock", null, null),
+            energy(3, "1650"),
+            MeterReading.of(at(4), at(4), "800", null, null, "L1", null, null, null),
+            MeterReading.of(at(4), at(4), "1900", null, null, null, null, "Inlet", null)));
+
+    assertThat(readings.latestRegisterReading(transactionId))
+        .contains(readings.registerReadings(transactionId).getLast())
+        .contains(new RegisterReading(at(3), 1700));
+  }
+
+  @Test
+  void hasNoLatestRegisterReadingBeforeTheFirstOne() {
+    assertThat(readings.latestRegisterReading(session("METER-NONE"))).isEmpty();
+  }
+
   /** Calibration law needs the signed value byte for byte, see docs/adr/0024. */
   @Test
   void keepsASignedValueAsItArrived() {

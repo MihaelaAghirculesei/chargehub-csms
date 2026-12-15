@@ -4,8 +4,11 @@ import io.github.mihaelaaghirculesei.csms.session.RegisterReading;
 import io.github.mihaelaaghirculesei.csms.session.domain.MeterReading;
 import io.github.mihaelaaghirculesei.csms.session.domain.MeterReadingRepository;
 import io.github.mihaelaaghirculesei.csms.session.domain.RegisterDrop;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -54,6 +57,16 @@ class JdbcMeterReadingRepository implements MeterReadingRepository {
       order by sampled_at, id
       """;
 
+  // The last row of REGISTER: the same readings, and the first one stored at the latest time.
+  private static final String LATEST_REGISTER =
+      """
+      select sampled_at, floor(energy_wh)::bigint as energy_wh
+      from energy_register_reading
+      where transaction_id = ? and phase is null and location = 'Outlet'
+      order by sampled_at desc, id
+      limit 1
+      """;
+
   private final JdbcClient jdbc;
 
   JdbcMeterReadingRepository(JdbcClient jdbc) {
@@ -99,11 +112,21 @@ class JdbcMeterReadingRepository implements MeterReadingRepository {
   public List<RegisterReading> registerReadings(int transactionId) {
     return jdbc.sql(REGISTER)
         .param(transactionId)
-        .query((row, rowNumber) ->
-            new RegisterReading(
-                row.getObject("sampled_at", OffsetDateTime.class).toInstant(),
-                row.getLong("energy_wh")))
+        .query(JdbcMeterReadingRepository::registerReading)
         .list();
+  }
+
+  @Override
+  public Optional<RegisterReading> latestRegisterReading(int transactionId) {
+    return jdbc.sql(LATEST_REGISTER)
+        .param(transactionId)
+        .query(JdbcMeterReadingRepository::registerReading)
+        .optional();
+  }
+
+  private static RegisterReading registerReading(ResultSet row, int rowNumber) throws SQLException {
+    return new RegisterReading(
+        row.getObject("sampled_at", OffsetDateTime.class).toInstant(), row.getLong("energy_wh"));
   }
 
   private static String[] column(
