@@ -8,6 +8,8 @@ servers:
 security:
 - bearer: []
 tags:
+- description: "Commands sent to charge points, and how they ended"
+  name: Commands
 - description: Charging sessions and the energy they used
   name: Sessions
 - description: The bill of each completed session
@@ -86,6 +88,38 @@ paths:
       summary: Get a charge detail record with its cost lines
       tags:
       - Charge detail records
+  /api/v1/commands/{id}:
+    get:
+      operationId: getCommand
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Bad Request
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No such command
+      summary: Get a command and how it ended
+      tags:
+      - Commands
   /api/v1/sessions:
     get:
       operationId: listSessions
@@ -268,6 +302,51 @@ paths:
       summary: Get a charging station with its connectors
       tags:
       - Stations
+  /api/v1/stations/{id}/remote-start:
+    post:
+      description: "Answers at once. The command is pending until the station answers:\
+        \ read it at the address in Location."
+      operationId: remoteStart
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoteStartRequest"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandResponse"
+          description: Accepted
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Bad Request
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No such station
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The station is not connected, or is answering another command"
+      summary: Ask a charging station to start charging for a tag
+      tags:
+      - Commands
 components:
   schemas:
     ChargeDetailRecordResponse:
@@ -361,6 +440,52 @@ components:
       - stationId
       - stoppedAt
       - totalInclVat
+    CommandResponse:
+      type: object
+      properties:
+        answeredAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+        connectorId:
+          type:
+          - integer
+          - "null"
+          format: int32
+        id:
+          type: string
+          format: uuid
+        idTag:
+          type:
+          - string
+          - "null"
+        requestedAt:
+          type: string
+          format: date-time
+        requestedBy:
+          type: string
+        stationId:
+          type: string
+        status:
+          type: string
+          enum:
+          - PENDING
+          - ACCEPTED
+          - REJECTED
+          - TIMED_OUT
+          - FAILED
+        type:
+          type: string
+          enum:
+          - REMOTE_START
+      required:
+      - id
+      - requestedAt
+      - requestedBy
+      - stationId
+      - status
+      - type
     ConnectorErrorResponse:
       type: object
       properties:
@@ -545,6 +670,21 @@ components:
           format: uri
       required:
       - status
+    RemoteStartRequest:
+      type: object
+      properties:
+        connectorId:
+          type:
+          - integer
+          - "null"
+          format: int32
+          minimum: 1
+        idTag:
+          type:
+          - string
+          - "null"
+          maxLength: 20
+          minLength: 1
     SessionPaymentResponse:
       type: object
       properties:
