@@ -22,13 +22,21 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2-5@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406
-    # Development mode with its built-in storage: the realm will be versioned as code, so the
-    # container state is disposable.
-    command: start-dev
+    # Development mode with its built-in storage: the realm is versioned as code and imported at
+    # every start, so the container state is disposable (docs/adr/0029).
+    command: start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?copy deploy/.env.example to deploy/.env}
       KC_HEALTH_ENABLED: "true"
+      # Tokens name this issuer whether they are asked for from the host or from a container, so
+      # the central system accepts both.
+      KC_HOSTNAME: http://localhost:8180
+      # Read by the realm file, which keeps no secret itself.
+      DEMO_VIEWER_SECRET: ${DEMO_VIEWER_SECRET:?copy deploy/.env.example to deploy/.env}
+      DEMO_OPERATOR_SECRET: ${DEMO_OPERATOR_SECRET:?copy deploy/.env.example to deploy/.env}
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
     ports:
       # 8080 is taken by the application.
       - "127.0.0.1:8180:8080"
@@ -81,6 +89,10 @@ services:
       CHARGEHUB_PAYMENT_STRIPE_API_BASE: http://payment-simulator:12112
       CHARGEHUB_PAYMENT_STRIPE_API_KEY: sk_test_simulator
       CHARGEHUB_PAYMENT_STRIPE_WEBHOOK_SECRET: whsec_demo
+      # The issuer of the tokens is localhost:8180, which is not Keycloak from inside this
+      # container, so the keys are fetched by the name of the service. No depends_on: the central
+      # system serves charging stations even while Keycloak is down.
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/chargehub/protocol/openid-connect/certs
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
