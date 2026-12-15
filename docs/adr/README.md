@@ -33,3 +33,4 @@ Why the project looks the way it does. How these records work is described in
 | [0026](0026-receive-stripe-webhooks-through-an-inbox.md) | Receive Stripe webhooks through an inbox, and let them only move a payment forward | Accepted |
 | [0027](0027-simulate-the-payment-provider-as-a-separate-service.md) | Simulate the payment provider as a separate service | Accepted |
 | [0028](0028-version-the-api-in-the-path-and-page-it-with-cursors.md) | Version the API in the path, report errors as problem details, and page with cursors | Accepted |
+| [0029](0029-authenticate-api-callers-with-keycloak-tokens-and-two-roles.md) | Authenticate callers of the API with Keycloak access tokens, and give them one of two roles | Accepted |
