@@ -109,6 +109,54 @@ class OcppMessagesTest {
     assertThat(request.timestamp()).isNull();
   }
 
+  @Test
+  void writesValidRemoteStartAndStopRequests() {
+    ObjectNode start = OcppMessages.write(new RemoteStartTransactionRequest(2, "B4F62CEF"));
+    ObjectNode anyConnector =
+        OcppMessages.write(new RemoteStartTransactionRequest(null, "B4F62CEF"));
+    ObjectNode stop = OcppMessages.write(new RemoteStopTransactionRequest(1207));
+
+    assertThat(start).isEqualTo(json("{\"connectorId\":2,\"idTag\":\"B4F62CEF\"}"));
+    assertThat(validator.validate("RemoteStartTransaction", REQUEST, start)).isEmpty();
+    assertThat(anyConnector.propertyNames()).containsExactly("idTag");
+    assertThat(validator.validate("RemoteStartTransaction", REQUEST, anyConnector)).isEmpty();
+    assertThat(stop).isEqualTo(json("{\"transactionId\":1207}"));
+    assertThat(validator.validate("RemoteStopTransaction", REQUEST, stop)).isEmpty();
+  }
+
+  @ParameterizedTest
+  @EnumSource(RemoteStartStopStatus.class)
+  void writesEveryRemoteStartAndStopAnswerAsTheSchemaNamesIt(RemoteStartStopStatus status) {
+    assertThat(
+            validator.validate(
+                "RemoteStartTransaction",
+                RESPONSE,
+                OcppMessages.write(new RemoteStartTransactionResponse(status))))
+        .isEmpty();
+    assertThat(
+            validator.validate(
+                "RemoteStopTransaction",
+                RESPONSE,
+                OcppMessages.write(new RemoteStopTransactionResponse(status))))
+        .isEmpty();
+  }
+
+  /** A charging profile is allowed by the schema but not modelled, so reading skips it. */
+  @Test
+  void readsARemoteStartWithAChargingProfileItDoesNotModel() {
+    ObjectNode payload =
+        json(
+            "{\"idTag\":\"B4F62CEF\",\"chargingProfile\":{\"chargingProfileId\":1,"
+                + "\"stackLevel\":0,\"chargingProfilePurpose\":\"TxProfile\","
+                + "\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{"
+                + "\"chargingRateUnit\":\"W\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,"
+                + "\"limit\":11000}]}}}");
+
+    assertThat(validator.validate("RemoteStartTransaction", REQUEST, payload)).isEmpty();
+    assertThat(OcppMessages.read(payload, RemoteStartTransactionRequest.class))
+        .isEqualTo(new RemoteStartTransactionRequest(null, "B4F62CEF"));
+  }
+
   /** Each constant must carry the exact name of the schema, or real charge points are refused. */
   @ParameterizedTest
   @EnumSource(ChargePointStatus.class)
