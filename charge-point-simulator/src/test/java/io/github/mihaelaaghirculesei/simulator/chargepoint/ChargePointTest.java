@@ -5,8 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import io.github.mihaelaaghirculesei.ocpp.frame.Call;
+import io.github.mihaelaaghirculesei.ocpp.frame.CallResult;
+import io.github.mihaelaaghirculesei.ocpp.frame.OcppFrame;
 import io.github.mihaelaaghirculesei.ocpp.message.ChargePointStatus;
+import io.github.mihaelaaghirculesei.ocpp.message.OcppMessages;
 import io.github.mihaelaaghirculesei.ocpp.message.RegistrationStatus;
+import io.github.mihaelaaghirculesei.ocpp.message.RemoteStartTransactionRequest;
+import io.github.mihaelaaghirculesei.ocpp.message.RemoteStopTransactionRequest;
 import io.github.mihaelaaghirculesei.simulator.FakeCentralSystem;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,6 +27,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 class ChargePointTest {
 
@@ -34,6 +40,8 @@ class ChargePointTest {
   private final FakeCentralSystem centralSystem = FakeCentralSystem.start();
   private final AtomicReference<@Nullable Throwable> failure = new AtomicReference<>();
   private @Nullable Thread running;
+  // The call nextCall returned last.
+  private Call lastCall = new Call("none", "None", JsonNodeFactory.instance.objectNode());
 
   @AfterEach
   void stop() throws InterruptedException {
@@ -329,6 +337,77 @@ class ChargePointTest {
   }
 
   @Test
+  void startsChargingOnRequestWithTheTagItWasGiven() throws Exception {
+    centralSystem.answerBootsWith(300);
+    run(idle());
+    actionsUntilAndWith("StatusNotification Available");
+
+    centralSystem.send(remoteStart("start-1", 1));
+
+    assertThat(answer("start-1")).isEqualTo("Accepted");
+    // Without Authorize: the central system already knows the tag it sent.
+    assertThat(actionsUntilAndWith("StartTransaction"))
+        .containsExactly("StatusNotification Preparing", "StartTransaction");
+    assertThat(lastCall.payload().path("idTag").stringValue()).isEqualTo("REMOTE-TAG");
+    assertThat(lastCall.payload().path("connectorId").intValue()).isEqualTo(1);
+    assertThat(failure.get()).isNull();
+  }
+
+  @Test
+  void refusesToStartWhileChargingOrOnAConnectorItDoesNotHave() throws Exception {
+    centralSystem.answerBootsWith(300);
+    run(idle());
+    actionsUntilAndWith("StatusNotification Available");
+
+    centralSystem.send(remoteStart("start-2", 2));
+    assertThat(answer("start-2")).isEqualTo("Rejected");
+
+    centralSystem.send(remoteStart("start-1", null));
+    assertThat(answer("start-1")).isEqualTo("Accepted");
+    actionsUntilAndWith("StatusNotification Charging");
+    centralSystem.send(remoteStart("start-3", null));
+    assertThat(answer("start-3")).isEqualTo("Rejected");
+    assertThat(failure.get()).isNull();
+  }
+
+  @Test
+  void stopsItsTransactionOnRequestAndNoOtherOne() throws Exception {
+    centralSystem.answerBootsWith(300);
+    run(idle());
+    actionsUntilAndWith("StatusNotification Available");
+    centralSystem.send(remoteStart("start-1", 1));
+    answer("start-1");
+    actionsUntilAndWith("StatusNotification Charging");
+
+    centralSystem.send(remoteStop("stop-99", 99));
+    assertThat(answer("stop-99")).isEqualTo("Rejected");
+    centralSystem.send(remoteStop("stop-1", 1));
+
+    assertThat(answer("stop-1")).isEqualTo("Accepted");
+    // The session was planned to charge for an hour: it stops at once instead.
+    assertThat(actionsUntilAndWith("StopTransaction"))
+        .containsExactly("StatusNotification Finishing", "StopTransaction");
+    assertThat(lastCall.payload().path("reason").stringValue()).isEqualTo("Remote");
+    assertThat(lastCall.payload().has("idTag")).isFalse();
+    assertThat(actionsUntilAndWith("StatusNotification Available"))
+        .containsExactly("StatusNotification Available");
+    assertThat(failure.get()).isNull();
+  }
+
+  @Test
+  void refusesRemoteCommandsWhenItHasNoSessionsToRun() throws Exception {
+    centralSystem.answerBootsWith(300);
+    run(FaultPolicy.NONE, 1);
+    actionsUntilAndWith("StatusNotification Available");
+
+    centralSystem.send(remoteStart("start-1", 1));
+    assertThat(answer("start-1")).isEqualTo("Rejected");
+    centralSystem.send(remoteStop("stop-1", 1));
+    assertThat(answer("stop-1")).isEqualTo("Rejected");
+    assertThat(failure.get()).isNull();
+  }
+
+  @Test
   void stopsWhenItsThreadIsInterrupted() throws Exception {
     centralSystem.answerBootsWith(300);
     run();
@@ -340,6 +419,48 @@ class ChargePointTest {
 
     assertThat(chargePoint.isAlive()).isFalse();
     assertThat(failure.get()).isNull();
+  }
+
+  /** A charge point with one connector that starts no session of its own within a test. */
+  private ChargePoint idle() {
+    return new ChargePoint(
+        CLIENT,
+        centralSystem.url(),
+        "CP-TEST",
+        WAIT,
+        QUICK_RECONNECT,
+        FaultPolicy.NONE,
+        1,
+        Clock.systemUTC(),
+        new SessionPlan(
+            "SIM-TAG",
+            Duration.ofHours(1),
+            Duration.ofHours(1),
+            11_000,
+            Duration.ofHours(1),
+            false));
+  }
+
+  private static Call remoteStart(String messageId, @Nullable Integer connectorId) {
+    return new Call(
+        messageId,
+        "RemoteStartTransaction",
+        OcppMessages.write(new RemoteStartTransactionRequest(connectorId, "REMOTE-TAG")));
+  }
+
+  private static Call remoteStop(String messageId, int transactionId) {
+    return new Call(
+        messageId,
+        "RemoteStopTransaction",
+        OcppMessages.write(new RemoteStopTransactionRequest(transactionId)));
+  }
+
+  /** The status the charge point answered a command with: its next frame must be that answer. */
+  private String answer(String messageId) throws InterruptedException {
+    OcppFrame frame = centralSystem.nextFrame(WAIT);
+    assertThat(frame).isInstanceOf(CallResult.class);
+    assertThat(frame.messageId()).isEqualTo(messageId);
+    return ((CallResult) frame).payload().path("status").stringValue();
   }
 
   /** A charge point with one connector that charges for the given time, with short pauses. */
@@ -395,7 +516,9 @@ class ChargePointTest {
   }
 
   private Call nextCall() throws InterruptedException {
-    return (Call) centralSystem.nextFrame(WAIT);
+    Call call = (Call) centralSystem.nextFrame(WAIT);
+    lastCall = call;
+    return call;
   }
 
   // Never on the test thread: a charge point that fails to stop would hang the build.

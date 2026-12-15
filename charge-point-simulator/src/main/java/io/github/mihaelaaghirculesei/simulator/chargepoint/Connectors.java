@@ -70,12 +70,21 @@ final class Connectors {
 
   /** The first connector that works and has no session. */
   OptionalInt free() {
-    for (int index = 0; index < errors.length; index++) {
-      if (errors[index] == ChargePointErrorCode.NO_ERROR && sessions[index] == null) {
-        return OptionalInt.of(index + 1);
+    for (int connectorId = 1; connectorId <= errors.length; connectorId++) {
+      if (isFree(connectorId)) {
+        return OptionalInt.of(connectorId);
       }
     }
     return OptionalInt.empty();
+  }
+
+  /** Whether the connector exists, works and has no session. */
+  boolean isFree(int connectorId) {
+    int index = connectorId - 1;
+    return index >= 0
+        && index < errors.length
+        && errors[index] == ChargePointErrorCode.NO_ERROR
+        && sessions[index] == null;
   }
 
   /** Puts a session on the connector in the given status, and returns the report of it. */
