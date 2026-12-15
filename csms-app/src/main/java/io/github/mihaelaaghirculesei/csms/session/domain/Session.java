@@ -4,6 +4,8 @@ import io.github.mihaelaaghirculesei.csms.authorization.Authorization;
 import io.github.mihaelaaghirculesei.csms.session.RegisterReading;
 import io.github.mihaelaaghirculesei.csms.session.SessionCompleted;
 import io.github.mihaelaaghirculesei.csms.session.SessionStarted;
+import io.github.mihaelaaghirculesei.csms.shared.Energy;
+import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -76,6 +78,28 @@ public record Session(
   public boolean meterStopBelowStart() {
     SessionStop stopped = stop;
     return stopped != null && stopped.meterStop() < start.meterStart();
+  }
+
+  /**
+   * The energy used so far: up to the stop of a stopped session, else up to the latest reading of
+   * the energy register, else none at the start. None when the register went down, as in the charge
+   * detail record.
+   *
+   * @param latest the latest register reading of the session, null when there is none
+   */
+  public EnergyUsed energyUsed(@Nullable RegisterReading latest) {
+    SessionStop stopped = stop;
+    if (stopped != null) {
+      return used(stopped.meterStop(), stopped.stoppedAt());
+    }
+    if (latest != null) {
+      return used(latest.wattHours(), latest.sampledAt());
+    }
+    return new EnergyUsed(Energy.ZERO, start.startedAt());
+  }
+
+  private EnergyUsed used(long register, Instant at) {
+    return new EnergyUsed(new Energy(Math.max(0, register - start.meterStart())), at);
   }
 
   public SessionStarted started() {

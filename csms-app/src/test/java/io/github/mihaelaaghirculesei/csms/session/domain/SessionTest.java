@@ -8,6 +8,7 @@ import io.github.mihaelaaghirculesei.csms.session.RegisterReading;
 import io.github.mihaelaaghirculesei.csms.session.SessionCompleted;
 import io.github.mihaelaaghirculesei.csms.session.SessionStarted;
 import io.github.mihaelaaghirculesei.csms.session.StopReason;
+import io.github.mihaelaaghirculesei.csms.shared.Energy;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,44 @@ class SessionTest {
     assertThat(open.meterStopBelowStart()).isFalse();
     assertThat(open.close(below, ClockGap.ON_TIME).meterStopBelowStart()).isTrue();
     assertThat(open.close(same, ClockGap.ON_TIME).meterStopBelowStart()).isFalse();
+  }
+
+  @Test
+  void aStoppedSessionUsedTheEnergyUpToItsStop() {
+    Session stopped =
+        Session.open(7, START, Status.ACCEPTED, false, ClockGap.ON_TIME)
+            .close(STOP, ClockGap.ON_TIME);
+
+    assertThat(stopped.energyUsed(new RegisterReading(STARTED_AT.plusSeconds(60), 5000)))
+        .isEqualTo(new EnergyUsed(new Energy(8000), STOPPED_AT));
+  }
+
+  @Test
+  void anActiveSessionUsedTheEnergyUpToItsLatestReading() {
+    Session open = Session.open(7, START, Status.ACCEPTED, false, ClockGap.ON_TIME);
+    Instant readAt = STARTED_AT.plusSeconds(600);
+
+    assertThat(open.energyUsed(new RegisterReading(readAt, 2700)))
+        .isEqualTo(new EnergyUsed(new Energy(1500), readAt));
+  }
+
+  @Test
+  void anActiveSessionWithoutReadingsUsedNothingYet() {
+    Session open = Session.open(7, START, Status.ACCEPTED, false, ClockGap.ON_TIME);
+
+    assertThat(open.energyUsed(null)).isEqualTo(new EnergyUsed(Energy.ZERO, STARTED_AT));
+  }
+
+  @Test
+  void aRegisterThatWentDownGivesNoEnergyBack() {
+    Session open = Session.open(7, START, Status.ACCEPTED, false, ClockGap.ON_TIME);
+    SessionStop below =
+        new SessionStop(null, 1100, STOPPED_AT, StopReason.EV_DISCONNECTED, STOPPED_AT);
+
+    assertThat(open.energyUsed(new RegisterReading(STOPPED_AT, 1000)).energy())
+        .isEqualTo(Energy.ZERO);
+    assertThat(open.close(below, ClockGap.ON_TIME).energyUsed(null).energy())
+        .isEqualTo(Energy.ZERO);
   }
 
   @Test

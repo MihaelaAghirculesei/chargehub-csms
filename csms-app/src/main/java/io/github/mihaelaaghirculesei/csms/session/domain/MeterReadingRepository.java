@@ -2,6 +2,7 @@ package io.github.mihaelaaghirculesei.csms.session.domain;
 
 import io.github.mihaelaaghirculesei.csms.session.RegisterReading;
 import java.util.List;
+import java.util.Optional;
 
 /** Where the readings of sessions are kept. Readings are only ever added. */
 public interface MeterReadingRepository {
@@ -21,4 +22,7 @@ public interface MeterReadingRepository {
    * reading at the same time.
    */
   List<RegisterReading> registerReadings(int transactionId);
+
+  /** The last of {@link #registerReadings}, read on its own. */
+  Optional<RegisterReading> latestRegisterReading(int transactionId);
 }
