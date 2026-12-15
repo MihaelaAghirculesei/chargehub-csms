@@ -1,0 +1,122 @@
+{
+  "realm": "chargehub",
+  "displayName": "ChargeHub",
+  "enabled": true,
+  "sslRequired": "external",
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "viewer",
+        "description": "Reads the API"
+      },
+      {
+        "name": "operator",
+        "description": "Reads the API and sends commands to charging stations",
+        "composite": true,
+        "composites": {
+          "realm": ["viewer"]
+        }
+      }
+    ]
+  },
+  "clientScopes": [
+    {
+      "name": "chargehub-api",
+      "description": "Access to the API of the central system: its audience and the realm roles",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "chargehub-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "chargehub-api",
+      "name": "ChargeHub API",
+      "description": "The API itself: the audience of the tokens it accepts. It signs no one in.",
+      "enabled": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "demo-viewer",
+      "name": "Demo viewer",
+      "description": "A script that reads the API, with the client credentials grant",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${DEMO_VIEWER_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": true,
+      "defaultClientScopes": ["chargehub-api"],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "demo-operator",
+      "name": "Demo operator",
+      "description": "A script that reads the API and sends commands, with the client credentials grant",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${DEMO_OPERATOR_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": true,
+      "defaultClientScopes": ["chargehub-api"],
+      "optionalClientScopes": []
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-demo-viewer",
+      "enabled": true,
+      "serviceAccountClientId": "demo-viewer",
+      "realmRoles": ["viewer"]
+    },
+    {
+      "username": "service-account-demo-operator",
+      "enabled": true,
+      "serviceAccountClientId": "demo-operator",
+      "realmRoles": ["operator"]
+    }
+  ]
+}
