@@ -58,6 +58,8 @@ jobs:
           base: build/base-openapi.yaml
           revision: docs/api/openapi.yaml
           fail-on: ERR
+          # Breaking changes accepted on purpose, each with its reason, reviewed like code.
+          err-ignore: .github/oasdiff/err-ignore.txt
           # The contract stays in CI: no upload to the oasdiff website and no comment on the PR.
           review: false
           github-token: ''

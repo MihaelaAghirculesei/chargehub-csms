@@ -1,8 +1,11 @@
 package io.github.mihaelaaghirculesei.csms.web;
 
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +19,8 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 class OpenApiConfiguration {
 
+  private static final String BEARER = "bearer";
+
   @Bean
   OpenAPI openApi() {
     return new OpenAPI()
@@ -25,7 +30,18 @@ class OpenApiConfiguration {
                 .version("1")
                 .description("The REST API of the ChargeHub central system, see docs/adr/0028."))
         // Relative, so the document does not depend on the host or port that served it.
-        .servers(List.of(new Server().url("/")));
+        .servers(List.of(new Server().url("/")))
+        // Every operation of the API needs an access token, see docs/adr/0029.
+        .components(
+            new Components()
+                .addSecuritySchemes(
+                    BEARER,
+                    new SecurityScheme()
+                        .type(SecurityScheme.Type.HTTP)
+                        .scheme("bearer")
+                        .bearerFormat("JWT")
+                        .description("An access token of the chargehub realm of Keycloak")))
+        .addSecurityItem(new SecurityRequirement().addList(BEARER));
   }
 
   /**

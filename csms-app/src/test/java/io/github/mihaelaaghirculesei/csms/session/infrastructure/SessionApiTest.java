@@ -3,6 +3,7 @@ package io.github.mihaelaaghirculesei.csms.session.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import io.github.mihaelaaghirculesei.csms.TestAccessTokens;
 import io.github.mihaelaaghirculesei.csms.TestcontainersConfiguration;
 import io.github.mihaelaaghirculesei.csms.authorization.Authorization.Status;
 import io.github.mihaelaaghirculesei.csms.session.StopReason;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -27,6 +29,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
@@ -39,7 +42,17 @@ class SessionApiTest {
 
   private static final Instant T0 = Instant.parse("2026-12-15T09:00:00.123456Z");
 
-  @Autowired private RestTestClient client;
+  private RestTestClient client;
+
+  @BeforeEach
+  void signInAsViewer(@Autowired RestTestClient anonymous) {
+    client =
+        anonymous
+            .mutate()
+            .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + TestAccessTokens.viewer())
+            .build();
+  }
+
   @Autowired private SessionRepository sessions;
   @Autowired private MeterReadingRepository readings;
 

@@ -5,6 +5,7 @@ import static io.github.mihaelaaghirculesei.csms.station.domain.ConnectorStatus.
 import static io.github.mihaelaaghirculesei.csms.station.domain.ConnectorStatus.FAULTED;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mihaelaaghirculesei.csms.TestAccessTokens;
 import io.github.mihaelaaghirculesei.csms.TestcontainersConfiguration;
 import io.github.mihaelaaghirculesei.csms.station.domain.ChargingStation;
 import io.github.mihaelaaghirculesei.csms.station.domain.ChargingStationRepository;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -28,6 +30,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
@@ -43,7 +46,17 @@ class StationApiTest {
   private static final StationDetails DETAILS =
       new StationDetails("VendorX", "DualSocketCharger", "SN-7", "2.1.0");
 
-  @Autowired private RestTestClient client;
+  private RestTestClient client;
+
+  @BeforeEach
+  void signInAsViewer(@Autowired RestTestClient anonymous) {
+    client =
+        anonymous
+            .mutate()
+            .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + TestAccessTokens.viewer())
+            .build();
+  }
+
   @Autowired private ChargingStationRepository stations;
 
   @Test

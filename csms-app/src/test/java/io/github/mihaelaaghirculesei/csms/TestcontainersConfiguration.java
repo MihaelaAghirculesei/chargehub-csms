@@ -12,7 +12,8 @@ import org.testcontainers.utility.DockerImageName;
  * this same container instead of starting one each.
  */
 @TestConfiguration(proxyBeanMethods = false)
-@Import(StripeMock.class)
+// Every application in a test checks access tokens, so every one needs the key of the tests.
+@Import({StripeMock.class, TestAccessTokens.class})
 public class TestcontainersConfiguration {
 
   // Every cached context keeps its own connection pool open on this one server, so the default

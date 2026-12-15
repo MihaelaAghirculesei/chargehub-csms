@@ -1,5 +1,6 @@
 package io.github.mihaelaaghirculesei.csms.payment.infrastructure;
 
+import io.github.mihaelaaghirculesei.csms.TestAccessTokens;
 import io.github.mihaelaaghirculesei.csms.TestcontainersConfiguration;
 import io.github.mihaelaaghirculesei.csms.payment.domain.Authorization;
 import io.github.mihaelaaghirculesei.csms.payment.domain.SessionPayment;
@@ -7,12 +8,14 @@ import io.github.mihaelaaghirculesei.csms.payment.domain.SessionPaymentRepositor
 import io.github.mihaelaaghirculesei.csms.shared.Money;
 import java.time.Instant;
 import java.util.Currency;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
@@ -26,7 +29,17 @@ class SessionPaymentApiTest {
   private static final Money HOLD = new Money(5_000, EUR);
   private static final Instant AT = Instant.parse("2026-12-15T10:00:00Z");
 
-  @Autowired private RestTestClient client;
+  private RestTestClient client;
+
+  @BeforeEach
+  void signInAsViewer(@Autowired RestTestClient anonymous) {
+    client =
+        anonymous
+            .mutate()
+            .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + TestAccessTokens.viewer())
+            .build();
+  }
+
   @Autowired private SessionPaymentRepository payments;
 
   @Test

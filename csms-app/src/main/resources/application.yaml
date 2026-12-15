@@ -15,6 +15,18 @@ spring:
         jdbc:
           # Instants are written in UTC whatever the JVM default time zone is.
           time_zone: UTC
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Tokens of the chargehub realm only, see docs/adr/0029. When the keys cannot be fetched
+          # from this address, as from inside a container, jwk-set-uri gives where to fetch them.
+          issuer-uri: http://localhost:8180/realms/chargehub
+          # A token issued for another application of the realm is refused.
+          audiences: chargehub-api
+          # The realm puts the roles of the caller in a flat claim, so no code maps them.
+          authorities-claim-name: roles
+          authority-prefix: ROLE_
   modulith:
     events:
       # An event a listener has not completed, because the application stopped or the listener

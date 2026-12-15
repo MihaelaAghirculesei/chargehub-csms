@@ -18,6 +18,8 @@ dependencies {
     implementation(libs.spring.boot.starter.websocket)
     implementation(libs.spring.boot.starter.data.jpa)
     implementation(libs.spring.boot.starter.flyway)
+    // Checks the access tokens Keycloak issues, see docs/adr/0029.
+    implementation(libs.spring.boot.starter.security.oauth2.resource.server)
     implementation(platform(libs.spring.modulith.bom))
     // Stores module events with the transaction that raises them, see docs/adr/0022.
     implementation(libs.spring.modulith.starter.jdbc)
@@ -31,6 +33,7 @@ dependencies {
     runtimeOnly(libs.postgresql)
 
     testImplementation(libs.spring.boot.starter.webmvc.test)
+    testImplementation(libs.spring.boot.starter.security.oauth2.resource.server.test)
     testImplementation(libs.spring.modulith.starter.test)
     // ArchUnit core inside Jupiter tests: the archunit-junit5 engine is built on JUnit Platform 1.x.
     testImplementation(libs.archunit)
