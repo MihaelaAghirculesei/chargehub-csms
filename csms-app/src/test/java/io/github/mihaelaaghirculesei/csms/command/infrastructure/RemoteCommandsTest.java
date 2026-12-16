@@ -9,6 +9,7 @@ import io.github.mihaelaaghirculesei.csms.command.domain.RemoteCommand;
 import io.github.mihaelaaghirculesei.csms.command.domain.RemoteCommandRepository;
 import io.github.mihaelaaghirculesei.csms.ocpp.ChargePointCalls;
 import io.github.mihaelaaghirculesei.csms.ocpp.ChargePointNotConnectedException;
+import io.github.mihaelaaghirculesei.csms.session.SessionSnapshot;
 import io.github.mihaelaaghirculesei.ocpp.call.CallInProgressException;
 import io.github.mihaelaaghirculesei.ocpp.call.PendingCalls;
 import io.github.mihaelaaghirculesei.ocpp.frame.Call;
@@ -18,6 +19,7 @@ import io.github.mihaelaaghirculesei.ocpp.frame.ErrorCode;
 import io.github.mihaelaaghirculesei.ocpp.message.OcppMessages;
 import io.github.mihaelaaghirculesei.ocpp.message.RemoteStartStopStatus;
 import io.github.mihaelaaghirculesei.ocpp.message.RemoteStartTransactionResponse;
+import io.github.mihaelaaghirculesei.ocpp.message.RemoteStopTransactionResponse;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -144,6 +146,32 @@ class RemoteCommandsTest {
         .extracting(RemoteCommand::status)
         .isEqualTo(CommandStatus.FAILED);
     assertThat(commands.statusOf(first)).isEqualTo(CommandStatus.PENDING);
+  }
+
+  @Test
+  void sendsTheTransactionOfARemoteStopAndRecordsWhereItCharges() {
+    RemoteCommand command =
+        remoteCommands.remoteStop(new SessionSnapshot(42, STATION, 2, true), "demo");
+
+    assertThat(sentCall().action()).isEqualTo("RemoteStopTransaction");
+    assertThat(sentCall().payload().path("transactionId").intValue()).isEqualTo(42);
+    assertThat(command.stationId()).isEqualTo(STATION);
+    assertThat(command.connectorId()).isEqualTo(2);
+    assertThat(commands.statusOf(command)).isEqualTo(CommandStatus.PENDING);
+  }
+
+  @Test
+  void recordsARejectedRemoteStop() {
+    RemoteCommand command =
+        remoteCommands.remoteStop(new SessionSnapshot(42, STATION, 1, true), "demo");
+
+    pendingCalls.answer(
+        STATION,
+        new CallResult(
+            sentCall().messageId(),
+            OcppMessages.write(new RemoteStopTransactionResponse(RemoteStartStopStatus.REJECTED))));
+
+    assertThat(commands.statusOf(command)).isEqualTo(CommandStatus.REJECTED);
   }
 
   private void answer(RemoteStartStopStatus status) {

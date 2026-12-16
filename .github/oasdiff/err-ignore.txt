@@ -10,3 +10,8 @@ GET /api/v1/sessions/{id} the endpoint no longer allows anonymous access and now
 GET /api/v1/sessions/{id}/payment the endpoint no longer allows anonymous access and now only accepts `bearer`
 GET /api/v1/stations the endpoint no longer allows anonymous access and now only accepts `bearer`
 GET /api/v1/stations/{id} the endpoint no longer allows anonymous access and now only accepts `bearer`
+
+# 2026-12-16, #265: a command can be a remote stop. The type of a command is documented to grow,
+# and the commands endpoints had not been released.
+GET /api/v1/commands/{id} added the new `REMOTE_STOP` enum value to the `type` response property for the response status `200`
+POST /api/v1/stations/{id}/remote-start added the new `REMOTE_STOP` enum value to the `type` response property for the response status `202`
