@@ -33,6 +33,16 @@ class JdbcRemoteCommandRepositoryTest {
   }
 
   @Test
+  void keepsEveryFieldOfARemoteStop() {
+    RemoteCommand command =
+        RemoteCommand.remoteStop(UUID.randomUUID(), "CP-REPO-4", 1, 42, "demo", SENT);
+
+    commands.add(command);
+
+    assertThat(commands.find(command.id())).contains(command);
+  }
+
+  @Test
   void keepsAMissingConnector() {
     RemoteCommand command =
         RemoteCommand.remoteStart(UUID.randomUUID(), "CP-REPO-2", null, "TAG-1", "demo", SENT);

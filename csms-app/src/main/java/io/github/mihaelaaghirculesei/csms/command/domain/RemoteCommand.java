@@ -8,8 +8,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * A command sent to a charge point through the API.
  *
- * @param connectorId the connector asked for; null lets the charge point choose
- * @param idTag the tag a remote start charges for
+ * @param connectorId the connector asked for, or the one a remote stop ends the charge on; null
+ *     lets the charge point choose
+ * @param idTag the tag a remote start charges for; null for a remote stop
+ * @param transactionId the transaction a remote stop ends; null for a remote start
  * @param requestedBy the client of the access token that sent the command
  * @param answeredAt when the command reached its final status; null while pending
  */
@@ -19,6 +21,7 @@ public record RemoteCommand(
     String stationId,
     @Nullable Integer connectorId,
     @Nullable String idTag,
+    @Nullable Integer transactionId,
     CommandStatus status,
     String requestedBy,
     Instant requestedAt,
@@ -37,6 +40,27 @@ public record RemoteCommand(
         stationId,
         connectorId,
         idTag,
+        null,
+        CommandStatus.PENDING,
+        requestedBy,
+        now,
+        null);
+  }
+
+  public static RemoteCommand remoteStop(
+      UUID id,
+      String stationId,
+      int connectorId,
+      int transactionId,
+      String requestedBy,
+      Instant now) {
+    return new RemoteCommand(
+        id,
+        CommandType.REMOTE_STOP,
+        stationId,
+        connectorId,
+        null,
+        transactionId,
         CommandStatus.PENDING,
         requestedBy,
         now,

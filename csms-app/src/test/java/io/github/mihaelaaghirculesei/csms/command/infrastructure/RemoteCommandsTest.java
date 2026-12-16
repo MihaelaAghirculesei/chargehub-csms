@@ -187,6 +187,7 @@ class RemoteCommandsTest {
               command.stationId(),
               command.connectorId(),
               command.idTag(),
+              command.transactionId(),
               status,
               command.requestedBy(),
               command.requestedAt(),

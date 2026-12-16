@@ -25,6 +25,18 @@ class RemoteCommandTest {
   }
 
   @Test
+  void stopsTheTransactionItNamesOnTheConnectorOfTheSession() {
+    RemoteCommand stop =
+        RemoteCommand.remoteStop(UUID.randomUUID(), "CP-1", 2, 42, "operator-ui", SENT);
+
+    assertThat(stop.type()).isEqualTo(CommandType.REMOTE_STOP);
+    assertThat(stop.transactionId()).isEqualTo(42);
+    assertThat(stop.connectorId()).isEqualTo(2);
+    assertThat(stop.idTag()).isNull();
+    assertThat(stop.status()).isEqualTo(CommandStatus.PENDING);
+  }
+
+  @Test
   void staysPendingWhileAnAnswerCanStillCome() {
     assertThat(pending.statusAt(SENT.plus(STALE_AFTER).minusMillis(1), STALE_AFTER))
         .isEqualTo(CommandStatus.PENDING);
@@ -46,6 +58,7 @@ class RemoteCommandTest {
             pending.stationId(),
             pending.connectorId(),
             pending.idTag(),
+            pending.transactionId(),
             CommandStatus.ACCEPTED,
             pending.requestedBy(),
             SENT,
