@@ -35,3 +35,4 @@ Why the project looks the way it does. How these records work is described in
 | [0028](0028-version-the-api-in-the-path-and-page-it-with-cursors.md) | Version the API in the path, report errors as problem details, and page with cursors | Accepted |
 | [0029](0029-authenticate-api-callers-with-keycloak-tokens-and-two-roles.md) | Authenticate callers of the API with Keycloak access tokens, and give them one of two roles | Accepted |
 | [0030](0030-send-remote-commands-asynchronously-and-keep-them-in-the-database.md) | Send remote commands asynchronously, and keep them in the database | Accepted |
+| [0031](0031-stream-connector-status-changes-as-server-sent-events.md) | Stream connector status changes as server-sent events | Accepted |
