@@ -120,6 +120,28 @@ paths:
       summary: Get a command and how it ended
       tags:
       - Commands
+  /api/v1/connector-status/stream:
+    get:
+      description: "Server-sent events named connector-status: first the current status\
+        \ of every connector, then each change. A comment line keeps an idle connection\
+        \ open. The connection ends after a while; reconnect to go on."
+      operationId: streamConnectorStatus
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/ConnectorStatusEvent"
+          description: OK
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Too many subscribers
+      summary: Follow the status of every connector as it changes
+      tags:
+      - Stations
   /api/v1/sessions:
     get:
       operationId: listSessions
@@ -599,6 +621,58 @@ components:
       required:
       - id
       - reportedAt
+      - status
+    ConnectorStatusEvent:
+      type: object
+      properties:
+        connectorId:
+          type: integer
+          format: int32
+          description: "0 for the whole station, from 1 for each connector"
+        errorCode:
+          type:
+          - string
+          - "null"
+          description: What the station reported as wrong; null when nothing
+          enum:
+          - CONNECTOR_LOCK_FAILURE
+          - EV_COMMUNICATION_ERROR
+          - GROUND_FAILURE
+          - HIGH_TEMPERATURE
+          - INTERNAL_ERROR
+          - LOCAL_LIST_CONFLICT
+          - NO_ERROR
+          - OTHER_ERROR
+          - OVER_CURRENT_FAILURE
+          - POWER_METER_FAILURE
+          - POWER_SWITCH_FAILURE
+          - READER_FAILURE
+          - RESET_FAILURE
+          - UNDER_VOLTAGE
+          - OVER_VOLTAGE
+          - WEAK_SIGNAL
+        reportedAt:
+          type: string
+          format: date-time
+          description: When the station says the status was reached
+        stationId:
+          type: string
+        status:
+          type: string
+          enum:
+          - AVAILABLE
+          - PREPARING
+          - CHARGING
+          - SUSPENDED_EV
+          - SUSPENDED_EVSE
+          - FINISHING
+          - RESERVED
+          - UNAVAILABLE
+          - FAULTED
+      required:
+      - connectorId
+      - reportedAt
+      - stationId
       - status
     CostLineResponse:
       type: object
