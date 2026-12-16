@@ -21,8 +21,10 @@ class JdbcRemoteCommandRepository implements RemoteCommandRepository {
   private static final String INSERT =
       """
       insert into remote_command
-          (id, type, station_id, connector_id, id_tag, status, requested_by, requested_at)
-      values (:id, :type, :stationId, :connectorId, :idTag, :status, :requestedBy, :requestedAt)
+          (id, type, station_id, connector_id, id_tag, transaction_id, status, requested_by,
+           requested_at)
+      values (:id, :type, :stationId, :connectorId, :idTag, :transactionId, :status, :requestedBy,
+              :requestedAt)
       """;
 
   // The condition on the status makes the move a compare and set (see the repository contract).
@@ -34,8 +36,8 @@ class JdbcRemoteCommandRepository implements RemoteCommandRepository {
 
   private static final String FIND =
       """
-      select id, type, station_id, connector_id, id_tag, status, requested_by, requested_at,
-             answered_at
+      select id, type, station_id, connector_id, id_tag, transaction_id, status, requested_by,
+             requested_at, answered_at
       from remote_command where id = ?
       """;
 
@@ -53,6 +55,7 @@ class JdbcRemoteCommandRepository implements RemoteCommandRepository {
         .param("stationId", command.stationId())
         .param("connectorId", command.connectorId())
         .param("idTag", command.idTag())
+        .param("transactionId", command.transactionId())
         .param("status", command.status().name())
         .param("requestedBy", command.requestedBy())
         .param("requestedAt", command.requestedAt().atOffset(ZoneOffset.UTC))
@@ -78,6 +81,7 @@ class JdbcRemoteCommandRepository implements RemoteCommandRepository {
         row.getString("station_id"),
         row.getObject("connector_id", Integer.class),
         row.getString("id_tag"),
+        row.getObject("transaction_id", Integer.class),
         CommandStatus.valueOf(row.getString("status")),
         row.getString("requested_by"),
         row.getObject("requested_at", OffsetDateTime.class).toInstant(),
