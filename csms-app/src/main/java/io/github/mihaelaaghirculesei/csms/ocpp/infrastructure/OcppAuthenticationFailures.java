@@ -26,6 +26,8 @@ class OcppAuthenticationFailures implements AuthenticationEntryPoint, AccessDeni
 
   private static final Logger log = LoggerFactory.getLogger(OcppAuthenticationFailures.class);
   private static final String CHARGE_POINT_ID = "chargePointId";
+  // The characters of an id that ChargePointIdInterceptor accepts.
+  private static final String NOT_IN_AN_ID = "[^A-Za-z0-9._:-]";
 
   private final MeterRegistry meters;
   private final BasicAuthenticationEntryPoint challenge = new BasicAuthenticationEntryPoint();
@@ -58,11 +60,9 @@ class OcppAuthenticationFailures implements AuthenticationEntryPoint, AccessDeni
   private void record(HttpServletRequest request, String reason) {
     meters.counter(METRIC, "reason", reason).increment();
     String path = request.getRequestURI();
-    String requested = path.substring(path.lastIndexOf('/') + 1);
-    // The id comes from whoever connects: only one the endpoint would accept goes into the log,
-    // so a crafted id cannot forge log lines.
-    String chargePointId =
-        ChargePointIdInterceptor.isValid(requested) ? requested : "(malformed id)";
+    // The id comes from whoever connects. Every character an id may not have becomes a question
+    // mark, so the attempt stays readable but cannot forge log lines.
+    String chargePointId = path.substring(path.lastIndexOf('/') + 1).replaceAll(NOT_IN_AN_ID, "?");
     log.atWarn()
         .addKeyValue(CHARGE_POINT_ID, chargePointId)
         .addKeyValue("reason", reason)
