@@ -28,17 +28,12 @@ class ChargePointIdInterceptor implements HandshakeInterceptor {
       Map<String, Object> attributes) {
     String path = request.getURI().getPath();
     String chargePointId = path.substring(path.lastIndexOf('/') + 1);
-    if (!isValid(chargePointId)) {
+    if (!VALID_ID.matcher(chargePointId).matches()) {
       response.setStatusCode(HttpStatus.BAD_REQUEST);
       return false;
     }
     attributes.put(ATTRIBUTE, chargePointId);
     return true;
-  }
-
-  /** Whether the id is a plain identifier, safe as a map key and in a log line. */
-  static boolean isValid(String chargePointId) {
-    return VALID_ID.matcher(chargePointId).matches();
   }
 
   @Override

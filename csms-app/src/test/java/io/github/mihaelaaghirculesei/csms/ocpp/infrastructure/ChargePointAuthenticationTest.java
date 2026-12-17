@@ -106,12 +106,13 @@ class ChargePointAuthenticationTest {
     assertThat(refusal("anonymousUser", null).statusCode()).isEqualTo(401);
   }
 
-  /** The id comes from the client, so one the endpoint would refuse stays out of the log. */
+  /** The id comes from the client, so what an id may not hold never reaches the log as it is. */
   @Test
-  void logsAMalformedIdWithoutRepeatingIt(CapturedOutput output) {
+  void logsAMalformedIdWithItsForeignCharactersReplaced(CapturedOutput output) {
+    assertThat(refusal("CP%0AFORGED", null).statusCode()).isIn(400, 401);
     assertThat(refusal("CP%3CFORGED%3E", null).statusCode()).isEqualTo(401);
 
-    assertThat(output.getOut()).contains("(malformed id)").doesNotContain("CP<FORGED>");
+    assertThat(output.getOut()).contains("CP?3CFORGED?3E").doesNotContain("CP%3CFORGED");
   }
 
   /** The test credentials know every id, so the store that knows none stands in for them here. */
