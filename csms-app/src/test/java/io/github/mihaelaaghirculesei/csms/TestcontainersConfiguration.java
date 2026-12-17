@@ -1,5 +1,6 @@
 package io.github.mihaelaaghirculesei.csms;
 
+import io.github.mihaelaaghirculesei.csms.ocpp.infrastructure.TestChargePointCredentials;
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -12,8 +13,9 @@ import org.testcontainers.utility.DockerImageName;
  * this same container instead of starting one each.
  */
 @TestConfiguration(proxyBeanMethods = false)
-// Every application in a test checks access tokens, so every one needs the key of the tests.
-@Import({StripeMock.class, TestAccessTokens.class})
+// Every application in a test checks access tokens and the passwords of charge points, so every
+// one needs those of the tests.
+@Import({StripeMock.class, TestAccessTokens.class, TestChargePointCredentials.class})
 public class TestcontainersConfiguration {
 
   // Every cached context keeps its own connection pool open on this one server, so the default

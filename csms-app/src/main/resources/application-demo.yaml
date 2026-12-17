@@ -2,3 +2,8 @@ spring:
   flyway:
     # Demo id tags and tariff for the compose stack, kept out of the versioned migrations (ADR 0019).
     locations: classpath:db/migration,classpath:db/demo
+    placeholders:
+      # The password of the simulated charge points (ADR 0032). No default: without one the demo
+      # does not start, rather than start with a password everyone knows.
+      # Brackets keep the underscores, which Spring drops from a key without them.
+      "[demo_charge_point_password]": ${CHARGEHUB_DEMO_CHARGE_POINT_PASSWORD}
