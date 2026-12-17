@@ -77,6 +77,7 @@ class ChargePointRunnerTest {
                     client,
                     centralSystem.url(),
                     "CP-RUN-" + n,
+                    null,
                     WAIT,
                     new ReconnectPolicy(Duration.ofMillis(50), Duration.ZERO, 0),
                     FaultPolicy.NONE,

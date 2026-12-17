@@ -61,9 +61,26 @@ class CsmsConnectionTest {
   void connectsWithTheChargePointIdInThePath() throws Exception {
     URI withTrailingSlash = URI.create(centralSystem.url() + "/");
 
-    try (CsmsConnection connection = CsmsConnection.open(CLIENT, withTrailingSlash, "CP-1", WAIT)) {
+    try (CsmsConnection connection =
+        CsmsConnection.open(CLIENT, withTrailingSlash, "CP-1", null, WAIT)) {
       assertThat(connection.awaitClosed(Duration.ofMillis(200))).isFalse();
       assertThat(centralSystem.connectedChargePointId()).isEqualTo("CP-1", WAIT);
+    }
+  }
+
+  @Test
+  void provesItsIdWithBasicCredentialsWhenItHasAPassword() throws Exception {
+    try (var _ =
+        CsmsConnection.open(CLIENT, centralSystem.url(), "CP-1", "sixteen-chars-pw", WAIT)) {
+      // Base64 of CP-1:sixteen-chars-pw
+      assertThat(centralSystem.authorization()).isEqualTo("Basic Q1AtMTpzaXh0ZWVuLWNoYXJzLXB3");
+    }
+  }
+
+  @Test
+  void sendsNoCredentialsWithoutAPassword() throws Exception {
+    try (var _ = CsmsConnection.open(CLIENT, centralSystem.url(), "CP-1", null, WAIT)) {
+      assertThat(centralSystem.authorization()).isNull();
     }
   }
 
@@ -71,7 +88,7 @@ class CsmsConnectionTest {
   void refusesACentralSystemThatDoesNotSpeakOcpp16() {
     try (FakeCentralSystem other = FakeCentralSystem.withoutOcpp16()) {
       URI url = other.url();
-      assertThatThrownBy(() -> CsmsConnection.open(CLIENT, url, "CP-1", WAIT))
+      assertThatThrownBy(() -> CsmsConnection.open(CLIENT, url, "CP-1", null, WAIT))
           .isInstanceOf(SessionFailedException.class)
           .hasMessageContaining("ocpp1.6");
     }
@@ -84,14 +101,14 @@ class CsmsConnectionTest {
       url = stopped.url();
     }
 
-    assertThatThrownBy(() -> CsmsConnection.open(CLIENT, url, "CP-1", WAIT))
+    assertThatThrownBy(() -> CsmsConnection.open(CLIENT, url, "CP-1", null, WAIT))
         .isInstanceOf(SessionFailedException.class)
         .hasMessageContaining("Cannot connect");
   }
 
   @Test
   void dropsWhatItCannotUseAndRefusesTheCallsItDoesNotActOn() throws Exception {
-    try (var _ = CsmsConnection.open(CLIENT, centralSystem.url(), "CP-1", WAIT)) {
+    try (var _ = CsmsConnection.open(CLIENT, centralSystem.url(), "CP-1", null, WAIT)) {
       centralSystem.send("not a frame");
       centralSystem.send("[3,\"unknown-call\",{}]");
       centralSystem.send("[4,\"unknown-call\",\"InternalError\",\"\",{}]");
@@ -164,7 +181,7 @@ class CsmsConnectionTest {
 
   @Test
   void readsAFrameThatArrivesInSeveralParts() throws Exception {
-    try (var _ = CsmsConnection.open(CLIENT, centralSystem.url(), "CP-1", WAIT)) {
+    try (var _ = CsmsConnection.open(CLIENT, centralSystem.url(), "CP-1", null, WAIT)) {
       String data = "d".repeat(100_000);
       centralSystem.send(
           new Call(
@@ -267,7 +284,7 @@ class CsmsConnectionTest {
   @Test
   void learnsAtOnceThatTheCentralSystemClosedTheConnection() throws Exception {
     try (CsmsConnection connection =
-        CsmsConnection.open(CLIENT, centralSystem.url(), "CP-1", WAIT)) {
+        CsmsConnection.open(CLIENT, centralSystem.url(), "CP-1", null, WAIT)) {
       centralSystem.disconnect();
 
       assertThat(connection.awaitClosed(WAIT)).isTrue();
@@ -318,7 +335,7 @@ class CsmsConnectionTest {
   }
 
   private CsmsConnection open(Duration callTimeout) {
-    return CsmsConnection.open(CLIENT, centralSystem.url(), "CP-1", callTimeout);
+    return CsmsConnection.open(CLIENT, centralSystem.url(), "CP-1", null, callTimeout);
   }
 
   private SessionFailedException failureOfABootNotification(Duration callTimeout) {

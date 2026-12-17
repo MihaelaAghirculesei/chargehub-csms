@@ -16,7 +16,9 @@ import io.github.mihaelaaghirculesei.ocpp.payload.PayloadViolation;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
@@ -80,23 +82,28 @@ public final class CsmsConnection implements AutoCloseable {
   /**
    * Opens the connection to {@code centralSystem/chargePointId}, as OCPP-J 1.6 asks.
    *
+   * @param password sent with the charge point id as HTTP Basic credentials, as security profile 1
+   *     of OCPP asks; null sends none
    * @throws SessionFailedException if the connection fails, or the central system does not accept
    *     the ocpp1.6 subprotocol
    */
   public static CsmsConnection open(
-      HttpClient client, URI centralSystem, String chargePointId, Duration callTimeout) {
+      HttpClient client,
+      URI centralSystem,
+      String chargePointId,
+      @Nullable String password,
+      Duration callTimeout) {
     CsmsConnection connection = new CsmsConnection(chargePointId, callTimeout);
     String base = centralSystem.toString();
     URI uri = URI.create(base + (base.endsWith("/") ? "" : "/") + chargePointId);
+    WebSocket.Builder builder =
+        client.newWebSocketBuilder().subprotocols(SUBPROTOCOL).connectTimeout(CONNECT_TIMEOUT);
+    if (password != null) {
+      builder.header("Authorization", basic(chargePointId, password));
+    }
     WebSocket webSocket;
     try {
-      webSocket =
-          client
-              .newWebSocketBuilder()
-              .subprotocols(SUBPROTOCOL)
-              .connectTimeout(CONNECT_TIMEOUT)
-              .buildAsync(uri, connection.new Listener())
-              .join();
+      webSocket = builder.buildAsync(uri, connection.new Listener()).join();
     } catch (CompletionException e) {
       throw new SessionFailedException("Cannot connect to " + uri, e.getCause());
     }
@@ -153,6 +160,11 @@ public final class CsmsConnection implements AutoCloseable {
     }
     requireValid(action, PayloadType.RESPONSE, result.payload());
     return OcppMessages.read(result.payload(), responseType);
+  }
+
+  private static String basic(String chargePointId, String password) {
+    byte[] credentials = (chargePointId + ":" + password).getBytes(StandardCharsets.UTF_8);
+    return "Basic " + Base64.getEncoder().encodeToString(credentials);
   }
 
   /**

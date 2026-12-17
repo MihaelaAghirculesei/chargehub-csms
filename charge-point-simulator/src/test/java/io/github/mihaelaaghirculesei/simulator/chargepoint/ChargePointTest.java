@@ -115,6 +115,7 @@ class ChargePointTest {
             CLIENT,
             url,
             "CP-TEST",
+            null,
             WAIT,
             new ReconnectPolicy(Duration.ofMillis(10), Duration.ZERO, 3),
             FaultPolicy.NONE,
@@ -202,6 +203,7 @@ class ChargePointTest {
             CLIENT,
             centralSystem.url(),
             "CP-TEST",
+            null,
             WAIT,
             QUICK_RECONNECT,
             new FaultPolicy(null, 0, 1),
@@ -247,6 +249,7 @@ class ChargePointTest {
             CLIENT,
             centralSystem.url(),
             "CP-TEST",
+            null,
             WAIT,
             QUICK_RECONNECT,
             FaultPolicy.NONE,
@@ -426,6 +429,7 @@ class ChargePointTest {
         CLIENT,
         centralSystem.url(),
         "CP-TEST",
+        null,
         WAIT,
         QUICK_RECONNECT,
         FaultPolicy.NONE,
@@ -482,6 +486,7 @@ class ChargePointTest {
         CLIENT,
         centralSystem.url(),
         "CP-TEST",
+        null,
         WAIT,
         reconnect,
         FaultPolicy.NONE,
@@ -532,7 +537,14 @@ class ChargePointTest {
   private void run(FaultPolicy faults, int connectors) {
     run(
         new ChargePoint(
-            CLIENT, centralSystem.url(), "CP-TEST", WAIT, QUICK_RECONNECT, faults, connectors));
+            CLIENT,
+            centralSystem.url(),
+            "CP-TEST",
+            null,
+            WAIT,
+            QUICK_RECONNECT,
+            faults,
+            connectors));
   }
 
   private void run(ChargePoint chargePoint) {

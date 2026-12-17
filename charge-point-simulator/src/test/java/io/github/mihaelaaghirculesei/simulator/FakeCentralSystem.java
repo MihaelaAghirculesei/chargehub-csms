@@ -165,6 +165,11 @@ public final class FakeCentralSystem extends TextWebSocketHandler implements Aut
     return chargePointId(session());
   }
 
+  /** The Authorization header of the latest connection's handshake, or null when it had none. */
+  public @Nullable String authorization() {
+    return session().getHandshakeHeaders().getFirst("Authorization");
+  }
+
   /** The ids of all charge points connected right now. */
   public Set<String> connectedChargePointIds() {
     return Set.copyOf(open.keySet());

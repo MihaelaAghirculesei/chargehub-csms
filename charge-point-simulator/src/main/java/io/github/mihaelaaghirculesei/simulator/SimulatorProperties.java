@@ -33,6 +33,8 @@ record SimulatorProperties(
    * @param count how many charge points run, each on its own connection
    * @param idPrefix the ids are this prefix and a number: SIM-0001, SIM-0002 and so on
    * @param connectors how many connectors each charge point has
+   * @param password what every charge point proves its id with (docs/adr/0032); unset, they send no
+   *     credentials. One for all is enough for a simulator; real charge points each have their own.
    * @param startSpread each charge point connects first after a random wait of up to this long, so
    *     a large simulator does not open all its connections in the same second
    */
@@ -40,7 +42,8 @@ record SimulatorProperties(
       @DefaultValue("1") int count,
       @DefaultValue("SIM-") String idPrefix,
       @DefaultValue("2") int connectors,
-      @DefaultValue("5s") Duration startSpread) {
+      @DefaultValue("5s") Duration startSpread,
+      @Nullable String password) {
 
     ChargePoints {
       if (count < 1) {
@@ -51,6 +54,10 @@ record SimulatorProperties(
       }
       if (startSpread.isNegative()) {
         throw new IllegalArgumentException("startSpread must not be negative");
+      }
+      // The limits OCPP sets; a central system refuses any other length.
+      if (password != null && (password.length() < 16 || password.length() > 40)) {
+        throw new IllegalArgumentException("password must have 16 to 40 characters");
       }
     }
 
