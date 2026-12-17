@@ -59,6 +59,7 @@ public final class ChargePoint {
   private final HttpClient client;
   private final URI centralSystem;
   private final String id;
+  private final @Nullable String password;
   private final Duration callTimeout;
   private final ReconnectPolicy reconnect;
   // Changed from another thread by whoever wants the faults to stop.
@@ -81,6 +82,7 @@ public final class ChargePoint {
       HttpClient client,
       URI centralSystem,
       String id,
+      @Nullable String password,
       Duration callTimeout,
       ReconnectPolicy reconnect,
       FaultPolicy faults,
@@ -89,6 +91,7 @@ public final class ChargePoint {
         client,
         centralSystem,
         id,
+        password,
         callTimeout,
         reconnect,
         faults,
@@ -98,6 +101,7 @@ public final class ChargePoint {
   }
 
   /**
+   * @param password what the charge point proves its id with; null, it sends no credentials
    * @param clock what the charge point believes the time is, for every timestamp it sends
    * @param sessions how it charges; null, it never does
    */
@@ -108,6 +112,7 @@ public final class ChargePoint {
       HttpClient client,
       URI centralSystem,
       String id,
+      @Nullable String password,
       Duration callTimeout,
       ReconnectPolicy reconnect,
       FaultPolicy faults,
@@ -117,6 +122,7 @@ public final class ChargePoint {
     this.client = client;
     this.centralSystem = centralSystem;
     this.id = id;
+    this.password = password;
     this.callTimeout = callTimeout;
     this.reconnect = reconnect;
     this.faults = new AtomicReference<>(faults);
@@ -179,7 +185,8 @@ public final class ChargePoint {
   }
 
   private void session() throws InterruptedException {
-    try (CsmsConnection connection = CsmsConnection.open(client, centralSystem, id, callTimeout)) {
+    try (CsmsConnection connection =
+        CsmsConnection.open(client, centralSystem, id, password, callTimeout)) {
       faults.get().nextDrop(random).ifPresent(connection::dropAfter);
       Duration heartbeatInterval = boot(connection);
       // A charge point that was accepted again starts its back-off from the beginning.

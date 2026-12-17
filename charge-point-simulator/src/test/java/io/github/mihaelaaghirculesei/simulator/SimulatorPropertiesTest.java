@@ -13,6 +13,8 @@ import java.util.Objects;
 import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.env.YamlPropertySourceLoader;
@@ -37,7 +39,7 @@ class SimulatorPropertiesTest {
 
   @Test
   void numbersTheChargePointsAfterThePrefix() {
-    ChargePoints chargePoints = new ChargePoints(3, "SIM-", 2, Duration.ZERO);
+    ChargePoints chargePoints = new ChargePoints(3, "SIM-", 2, Duration.ZERO, null);
 
     assertThat(chargePoints.ids()).containsExactly("SIM-0001", "SIM-0002", "SIM-0003");
   }
@@ -104,7 +106,7 @@ class SimulatorPropertiesTest {
   void refusesASimulatorWithoutChargePoints() {
     Duration none = Duration.ZERO;
 
-    assertThatThrownBy(() -> new ChargePoints(0, "SIM-", 2, none))
+    assertThatThrownBy(() -> new ChargePoints(0, "SIM-", 2, none, null))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -112,7 +114,7 @@ class SimulatorPropertiesTest {
   void refusesAChargePointWithoutConnectors() {
     Duration none = Duration.ZERO;
 
-    assertThatThrownBy(() -> new ChargePoints(1, "SIM-", 0, none))
+    assertThatThrownBy(() -> new ChargePoints(1, "SIM-", 0, none, null))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -148,11 +150,22 @@ class SimulatorPropertiesTest {
         .isInstanceOf(IllegalArgumentException.class);
   }
 
+  @ParameterizedTest
+  @ValueSource(ints = {15, 41})
+  void refusesAPasswordOfALengthOcppDoesNotAllow(int length) {
+    Duration none = Duration.ZERO;
+    String password = "p".repeat(length);
+
+    assertThatThrownBy(() -> new ChargePoints(1, "SIM-", 2, none, password))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("16 to 40");
+  }
+
   @Test
   void refusesANegativeStartSpread() {
     Duration negative = Duration.ofSeconds(-1);
 
-    assertThatThrownBy(() -> new ChargePoints(1, "SIM-", 2, negative))
+    assertThatThrownBy(() -> new ChargePoints(1, "SIM-", 2, negative, null))
         .isInstanceOf(IllegalArgumentException.class);
   }
 }

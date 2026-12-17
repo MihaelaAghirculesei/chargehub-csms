@@ -31,6 +31,7 @@ class SimulatorConfiguration {
                     httpClient,
                     properties.centralSystem(),
                     ids.get(index),
+                    properties.chargePoints().password(),
                     properties.callTimeout(),
                     properties.reconnect().policy(),
                     properties.faults().policy(),

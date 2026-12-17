@@ -92,6 +92,7 @@ class ConnectorStatusAgainstSimulatorTest {
         client,
         URI.create("ws://localhost:" + port + "/ocpp"),
         id,
+        null,
         CALL_TIMEOUT,
         RECONNECT,
         CHAOS,

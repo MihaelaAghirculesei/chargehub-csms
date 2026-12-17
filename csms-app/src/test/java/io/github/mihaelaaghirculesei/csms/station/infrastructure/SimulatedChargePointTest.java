@@ -82,6 +82,7 @@ class SimulatedChargePointTest {
             client,
             URI.create("ws://localhost:" + port + "/ocpp"),
             chargePointId,
+            null,
             CALL_TIMEOUT,
             RECONNECT,
             faults,
