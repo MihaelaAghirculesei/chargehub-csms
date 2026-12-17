@@ -36,3 +36,4 @@ Why the project looks the way it does. How these records work is described in
 | [0029](0029-authenticate-api-callers-with-keycloak-tokens-and-two-roles.md) | Authenticate callers of the API with Keycloak access tokens, and give them one of two roles | Accepted |
 | [0030](0030-send-remote-commands-asynchronously-and-keep-them-in-the-database.md) | Send remote commands asynchronously, and keep them in the database | Accepted |
 | [0031](0031-stream-connector-status-changes-as-server-sent-events.md) | Stream connector status changes as server-sent events | Accepted |
+| [0032](0032-authenticate-charge-points-with-http-basic-credentials.md) | Authenticate charge points with HTTP Basic credentials | Accepted |
