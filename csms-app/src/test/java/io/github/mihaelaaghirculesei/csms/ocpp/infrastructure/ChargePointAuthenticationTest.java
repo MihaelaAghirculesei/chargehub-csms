@@ -19,9 +19,12 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -32,6 +35,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 /** The WebSocket upgrade of a charge point over real HTTP, with and without its credentials. */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @Import(TestcontainersConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class ChargePointAuthenticationTest {
 
   private static final String STATION = "CP-AUTH-1";
@@ -100,6 +104,14 @@ class ChargePointAuthenticationTest {
   @Test
   void refusesAnAnonymousCallerWhateverTheId() {
     assertThat(refusal("anonymousUser", null).statusCode()).isEqualTo(401);
+  }
+
+  /** The id comes from the client, so one the endpoint would refuse stays out of the log. */
+  @Test
+  void logsAMalformedIdWithoutRepeatingIt(CapturedOutput output) {
+    assertThat(refusal("CP%3CFORGED%3E", null).statusCode()).isEqualTo(401);
+
+    assertThat(output.getOut()).contains("(malformed id)").doesNotContain("CP<FORGED>");
   }
 
   /** The test credentials know every id, so the store that knows none stands in for them here. */
