@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mihaelaaghirculesei.csms.TestcontainersConfiguration;
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -108,6 +110,11 @@ class OcppWebSocketEndpointTest {
 
     WebSocketSession connect(String chargePointId, String... subprotocols) throws Exception {
       WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
+      // Signed in as the id the server reads from the path, so a malformed id is refused for what
+      // it is and not for its credentials.
+      headers.setBasicAuth(
+          URLDecoder.decode(chargePointId, StandardCharsets.UTF_8),
+          TestChargePointCredentials.PASSWORD);
       if (subprotocols.length > 0) {
         headers.setSecWebSocketProtocol(List.of(subprotocols));
       }

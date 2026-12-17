@@ -29,6 +29,7 @@ public final class TestChargePoint extends TextWebSocketHandler implements AutoC
   public TestChargePoint(int port, String chargePointId) throws Exception {
     WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
     headers.setSecWebSocketProtocol(List.of("ocpp1.6"));
+    headers.setBasicAuth(chargePointId, TestChargePointCredentials.PASSWORD);
     URI uri = URI.create("ws://localhost:" + port + "/ocpp/" + chargePointId);
     session = new StandardWebSocketClient().execute(this, headers, uri).get(5, TimeUnit.SECONDS);
   }

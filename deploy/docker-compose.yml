@@ -84,6 +84,8 @@ services:
       # The id tags DEMO-0001 to DEMO-0100 of the simulated charge points and a default tariff
       # (ADR 0019).
       SPRING_PROFILES_ACTIVE: demo
+      # The password of the simulated charge points, hashed into the database (ADR 0032).
+      CHARGEHUB_DEMO_CHARGE_POINT_PASSWORD: ${DEMO_CHARGE_POINT_PASSWORD:?copy deploy/.env.example to deploy/.env}
       # The simulator accepts any test key and signs its webhooks with the demo secret, so neither
       # is a secret (ADR 0027).
       CHARGEHUB_PAYMENT_STRIPE_API_BASE: http://payment-simulator:12112
@@ -164,6 +166,7 @@ services:
       CHARGEHUB_SIMULATOR_CENTRAL_SYSTEM: ws://csms:8080/ocpp
       # As many as the demo id tags of csms.
       CHARGEHUB_SIMULATOR_CHARGE_POINTS_COUNT: 100
+      CHARGEHUB_SIMULATOR_CHARGE_POINTS_PASSWORD: ${DEMO_CHARGE_POINT_PASSWORD:?copy deploy/.env.example to deploy/.env}
       CHARGEHUB_SIMULATOR_SESSIONS_ID_TAG_PREFIX: DEMO-
       CHARGEHUB_SIMULATOR_SESSIONS_DURATION: 1m
       CHARGEHUB_SIMULATOR_SESSIONS_IDLE_TIME: 15s

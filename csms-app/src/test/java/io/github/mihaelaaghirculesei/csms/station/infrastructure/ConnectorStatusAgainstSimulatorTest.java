@@ -8,6 +8,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import io.github.mihaelaaghirculesei.csms.TestcontainersConfiguration;
+import io.github.mihaelaaghirculesei.csms.ocpp.infrastructure.TestChargePointCredentials;
 import io.github.mihaelaaghirculesei.csms.station.domain.ChargingStationRepository;
 import io.github.mihaelaaghirculesei.csms.station.domain.Connector;
 import io.github.mihaelaaghirculesei.csms.station.domain.ConnectorStatus;
@@ -92,7 +93,7 @@ class ConnectorStatusAgainstSimulatorTest {
         client,
         URI.create("ws://localhost:" + port + "/ocpp"),
         id,
-        null,
+        TestChargePointCredentials.PASSWORD,
         CALL_TIMEOUT,
         RECONNECT,
         CHAOS,

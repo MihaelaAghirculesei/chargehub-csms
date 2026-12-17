@@ -6,7 +6,9 @@ import io.github.mihaelaaghirculesei.csms.tariff.domain.EnergyCurve;
 import io.github.mihaelaaghirculesei.csms.tariff.domain.Tariff;
 import io.github.mihaelaaghirculesei.csms.tariff.domain.TariffRepository;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -17,13 +19,17 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-@SpringBootTest
+@SpringBootTest(properties = "CHARGEHUB_DEMO_CHARGE_POINT_PASSWORD=" + DemoDataTest.PASSWORD)
 @ActiveProfiles("demo")
 @Import(StripeMock.class)
 class DemoDataTest {
+
+  static final String PASSWORD = "password-of-the-demo";
 
   @Autowired private JdbcClient jdbc;
   @Autowired private Flyway flyway;
@@ -37,6 +43,21 @@ class DemoDataTest {
             .list();
 
     assertThat(tags).hasSize(100).startsWith("DEMO-0001").endsWith("DEMO-0100");
+  }
+
+  /** Hashed by PostgreSQL, checked with the encoder the central system uses. */
+  @Test
+  void givesEachSimulatedChargePointThePasswordOfTheDemo() {
+    Map<String, String> hashes = new HashMap<>();
+    jdbc.sql("select charge_point_id, password_hash from charge_point_credential")
+        .query(row -> {
+          hashes.put(row.getString("charge_point_id"), row.getString("password_hash"));
+        });
+
+    PasswordEncoder encoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
+    assertThat(hashes).hasSize(100).containsKeys("SIM-0001", "SIM-0100");
+    hashes.forEach((id, hash) ->
+        assertThat(encoder.matches(PASSWORD, hash)).as("the password of %s", id).isTrue());
   }
 
   @Test

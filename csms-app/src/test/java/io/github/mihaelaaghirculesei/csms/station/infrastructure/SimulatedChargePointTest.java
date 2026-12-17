@@ -8,6 +8,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import io.github.mihaelaaghirculesei.csms.TestcontainersConfiguration;
+import io.github.mihaelaaghirculesei.csms.ocpp.infrastructure.TestChargePointCredentials;
 import io.github.mihaelaaghirculesei.csms.station.domain.ChargingStation;
 import io.github.mihaelaaghirculesei.csms.station.domain.ChargingStationRepository;
 import io.github.mihaelaaghirculesei.csms.station.domain.StationDetails;
@@ -82,7 +83,7 @@ class SimulatedChargePointTest {
             client,
             URI.create("ws://localhost:" + port + "/ocpp"),
             chargePointId,
-            null,
+            TestChargePointCredentials.PASSWORD,
             CALL_TIMEOUT,
             RECONNECT,
             faults,

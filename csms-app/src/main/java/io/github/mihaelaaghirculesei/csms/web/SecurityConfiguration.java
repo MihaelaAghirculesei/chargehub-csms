@@ -56,12 +56,12 @@ class SecurityConfiguration {
   }
 
   /**
-   * Everything outside the API proves who it is in its own way, or is public: Stripe signs its
-   * webhooks, charging stations connect over OCPP, and the health probes and the API documentation
-   * are open.
+   * Everything else proves who it is in its own way, or is public: Stripe signs its webhooks, and
+   * the health probes and the API documentation are open. Charging stations have a chain of their
+   * own, with order 2, in the ocpp module (docs/adr/0032).
    */
   @Bean
-  @Order(2)
+  @Order(3)
   SecurityFilterChain rest(HttpSecurity http) throws Exception {
     return http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
         .sessionManagement(
