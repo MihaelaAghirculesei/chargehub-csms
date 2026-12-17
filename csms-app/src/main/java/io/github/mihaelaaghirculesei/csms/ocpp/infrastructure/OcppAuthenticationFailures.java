@@ -58,7 +58,11 @@ class OcppAuthenticationFailures implements AuthenticationEntryPoint, AccessDeni
   private void record(HttpServletRequest request, String reason) {
     meters.counter(METRIC, "reason", reason).increment();
     String path = request.getRequestURI();
-    String chargePointId = path.substring(path.lastIndexOf('/') + 1);
+    String requested = path.substring(path.lastIndexOf('/') + 1);
+    // The id comes from whoever connects: only one the endpoint would accept goes into the log,
+    // so a crafted id cannot forge log lines.
+    String chargePointId =
+        ChargePointIdInterceptor.isValid(requested) ? requested : "(malformed id)";
     log.atWarn()
         .addKeyValue(CHARGE_POINT_ID, chargePointId)
         .addKeyValue("reason", reason)
