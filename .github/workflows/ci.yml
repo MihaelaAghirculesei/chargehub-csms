@@ -142,5 +142,8 @@ jobs:
       - name: Every simulated charge point records a charging session and its record
         run: deploy/check-demo-sessions.sh 100 300
 
+      - name: The viewer is refused a command, the operator starts and stops a charge
+        run: deploy/check-api.sh 180
+
       - if: ${{ failure() }}
         run: docker compose -f deploy/docker-compose.yml --profile sim logs
