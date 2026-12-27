@@ -27,6 +27,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 class ChargePointTest {
@@ -307,7 +310,8 @@ class ChargePointTest {
   }
 
   @Test
-  void chargesOfflineAndSendsWhatItKeptAfterTheNextBoot() throws Exception {
+  @ExtendWith(OutputCaptureExtension.class)
+  void chargesOfflineAndSendsWhatItKeptAfterTheNextBoot(CapturedOutput output) throws Exception {
     centralSystem.answerBootsWith(300);
     // Offline for 3 s: the first session stops after 2 s, the next one starts 100 ms later, and it
     // is still charging when the charge point is connected again. About a second of slack on each
@@ -335,6 +339,16 @@ class ChargePointTest {
     // The central system numbers transactions from 1; the second one started offline.
     assertThat(calls.get(2).payload().path("transactionId").intValue()).isEqualTo(1);
     assertThat(calls.get(5).payload().path("transactionId").intValue()).isEqualTo(2);
+    // With the real id, also for the transaction that started offline (docs/adr/0033).
+    await()
+        .atMost(WAIT)
+        .untilAsserted(() ->
+            assertThat(output)
+                .contains(
+                    "Charge point CP-TEST got transaction 1",
+                    "Charge point CP-TEST ended transaction 1",
+                    "Charge point CP-TEST got transaction 2",
+                    "Charge point CP-TEST ended transaction 2"));
     assertThat(failure.get()).isNull();
   }
 
