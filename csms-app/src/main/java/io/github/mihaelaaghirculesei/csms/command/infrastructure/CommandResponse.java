@@ -11,7 +11,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * @param transactionId the transaction a remote stop ends
- * @param requestedBy the client that sent the command
+ * @param requestedBy the client that sent the command, or system:payment for the stop of a session
+ *     whose card was declined
  * @param answeredAt when the command reached its final status
  */
 record CommandResponse(

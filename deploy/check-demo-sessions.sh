@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Checks the charging demo on a running `sim` profile: every simulated charge point has charged,
-# that is the central system recorded an accepted session of it that stopped and has readings,
+# that is the central system recorded an accepted session of it that stopped and has readings, or
+# that it stopped because the card was declined, before any reading came,
 # every accepted session that stopped got its charge detail record (docs/adr/0023), and its payment
 # went the way of its card: settled for the card that is authorized, declined for the other one,
-# with a webhook for each capture (docs/adr/0025, 0026, 0027).
+# with a webhook for each capture (docs/adr/0025, 0026, 0027). A session whose card was declined
+# is stopped by a remote stop.
 #
 #   docker compose -f deploy/docker-compose.yml --profile sim up --detach --wait
 #   deploy/check-demo-sessions.sh [expected charge points] [seconds to wait]
@@ -28,7 +30,10 @@ charged() {
     from charging_session s
     where s.tag_status = 'ACCEPTED'
       and s.stopped_at is not null
-      and exists (select from meter_value m where m.transaction_id = s.transaction_id)"
+      and (exists (select from meter_value m where m.transaction_id = s.transaction_id)
+           or exists (
+               select from session_payment p
+               where p.transaction_id = s.transaction_id and p.status = 'DECLINED'))"
 }
 
 billed() {
@@ -57,6 +62,16 @@ not_declined() {
       and s.tag_status = 'ACCEPTED'
       and s.start_received_at < now() - interval '$payment_delay'
       and p.status is distinct from 'DECLINED'"
+}
+
+not_stopped_remotely() {
+  query "
+    select coalesce(string_agg(s.transaction_id::text, ' ' order by s.transaction_id), '')
+    from charging_session s
+    join session_payment p on p.transaction_id = s.transaction_id
+    where p.status = 'DECLINED'
+      and p.updated_at < now() - interval '$payment_delay'
+      and s.stop_reason is distinct from 'REMOTE'"
 }
 
 without_webhook() {
@@ -92,7 +107,7 @@ if [ "$(charged)" -lt "$expected" ]; then
   echo "Only $(charged) of $expected charge points recorded a session in $wait_seconds seconds" >&2
   exit 1
 fi
-echo "All $expected charge points recorded a charging session with meter values"
+echo "All $expected charge points recorded a charging session, with meter values or stopped for a declined card"
 
 deadline=$((SECONDS + 30))
 until [ "$(billed)" -ge "$expected" ] || [ "$SECONDS" -ge "$deadline" ]; do
@@ -119,11 +134,11 @@ if [ "$(payments CAPTURED)" -eq 0 ] || [ "$(payments DECLINED)" -eq 0 ]; then
   echo "Payments captured: $(payments CAPTURED), declined: $(payments DECLINED); both must be above 0" >&2
   exit 1
 fi
-for check in unsettled not_declined without_webhook; do
+for check in unsettled not_declined not_stopped_remotely without_webhook; do
   failing=$($check)
   if [ -n "$failing" ]; then
     echo "Payments failing the check $check: $failing" >&2
     exit 1
   fi
 done
-echo "Every payment went the way of its card, and every capture got its webhook"
+echo "Every payment went the way of its card, every declined card stopped its session, and every capture got its webhook"

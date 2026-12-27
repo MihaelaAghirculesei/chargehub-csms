@@ -6,27 +6,36 @@ import static org.awaitility.Awaitility.await;
 import io.github.mihaelaaghirculesei.csms.CsmsApplication;
 import io.github.mihaelaaghirculesei.csms.StripeMock;
 import io.github.mihaelaaghirculesei.csms.TestcontainersConfiguration;
+import io.github.mihaelaaghirculesei.csms.payment.PaymentDeclined;
 import io.github.mihaelaaghirculesei.csms.payment.domain.IdempotencyKey;
 import io.github.mihaelaaghirculesei.csms.session.SessionStarted;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** From a started session, through the event publication registry, to its payment. */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, FakePaymentGateway.class})
+@Import({
+  TestcontainersConfiguration.class,
+  FakePaymentGateway.class,
+  PreAuthorizerTest.DeclinedPayments.class
+})
 class PreAuthorizerTest {
 
   private static final Duration WAIT = Duration.ofSeconds(10);
@@ -74,6 +83,24 @@ class PreAuthorizerTest {
 
     await().atMost(WAIT).until(() -> status(session).isPresent());
     assertThat(status(session)).contains("DECLINED");
+    assertThat(DeclinedPayments.EVENTS)
+        .contains(
+            new PaymentDeclined(session.transactionId(), "PA-DECLINED", "insufficient_funds"));
+  }
+
+  @Test
+  void announcesNoCardThatWasNotDeclined() {
+    link("PA-NOT-DECLINED", "cus_not_declined");
+    SessionStarted held = started("PA-NOT-DECLINED", true);
+    SessionStarted withoutCard = started("PA-NO-CARD-EITHER", true);
+
+    publish(held);
+    publish(withoutCard);
+
+    await().atMost(WAIT).until(() -> status(held).isPresent() && status(withoutCard).isPresent());
+    assertThat(DeclinedPayments.EVENTS)
+        .extracting(PaymentDeclined::transactionId)
+        .doesNotContain(held.transactionId(), withoutCard.transactionId());
   }
 
   @Test
@@ -177,6 +204,20 @@ class PreAuthorizerTest {
         .param("%\"transactionId\":" + session.transactionId() + ",%")
         .query(Long.class)
         .single();
+  }
+
+  /**
+   * Hears the event in the transaction that publishes it, before any listener of another module.
+   */
+  @TestConfiguration(proxyBeanMethods = false)
+  static class DeclinedPayments {
+
+    static final Queue<PaymentDeclined> EVENTS = new ConcurrentLinkedQueue<>();
+
+    @EventListener
+    void on(PaymentDeclined declined) {
+      EVENTS.add(declined);
+    }
   }
 
   /** A second instance of the application on the same database, as after a crash. */
