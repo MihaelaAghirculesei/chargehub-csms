@@ -16,8 +16,11 @@ import com.stripe.param.PaymentIntentCreateParams;
 import io.github.mihaelaaghirculesei.paymentsimulator.provider.PaymentProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 /**
@@ -66,6 +69,19 @@ class StripeApiTest {
 
     assertThat(captured.getStatus()).isEqualTo("succeeded");
     assertThat(captured.getAmountReceived()).isEqualTo(490);
+  }
+
+  // deploy/check-invariants.sh reads these lines as what the provider holds and took.
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  void logsTheStateOfAnIntentAfterEachAnswer(CapturedOutput output) throws StripeException {
+    PaymentIntent intent = authorize(PaymentProvider.CARD_VISA, "authorize-log");
+    capture(intent.getId(), 490, "capture-log");
+
+    assertThat(output)
+        .contains(
+            "Payment intent " + intent.getId() + " is REQUIRES_CAPTURE, held 5000, received 0",
+            "Payment intent " + intent.getId() + " is SUCCEEDED, held 0, received 490");
   }
 
   @Test

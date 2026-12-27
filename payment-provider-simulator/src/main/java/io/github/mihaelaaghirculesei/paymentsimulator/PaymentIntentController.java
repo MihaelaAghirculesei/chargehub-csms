@@ -1,12 +1,15 @@
 package io.github.mihaelaaghirculesei.paymentsimulator;
 
 import io.github.mihaelaaghirculesei.paymentsimulator.provider.CreatePaymentIntent;
+import io.github.mihaelaaghirculesei.paymentsimulator.provider.PaymentIntent;
 import io.github.mihaelaaghirculesei.paymentsimulator.provider.PaymentProvider;
 import io.github.mihaelaaghirculesei.paymentsimulator.provider.ProviderError;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Locale;
 import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,11 +19,18 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The payment intent endpoints of the Stripe API, as the central system calls them. */
+/**
+ * The payment intent endpoints of the Stripe API, as the central system calls them.
+ *
+ * <p>Each answer logs the state of its intent. deploy/check-invariants.sh reads that line as what
+ * the provider holds and took, so its wording is part of that check (docs/adr/0033). An answer
+ * repeated for an idempotency key logs the same state again, which the check counts once.
+ */
 @RestController
 @RequestMapping(path = "/v1/payment_intents", produces = MediaType.APPLICATION_JSON_VALUE)
 class PaymentIntentController {
 
+  private static final Logger log = LoggerFactory.getLogger(PaymentIntentController.class);
   private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
 
   private final PaymentProvider provider;
@@ -48,7 +58,7 @@ class PaymentIntentController {
             required(params, "currency").toLowerCase(Locale.ROOT),
             required(params, "customer"),
             required(params, "payment_method"));
-    return PaymentIntentJson.of(provider.create(create, key, fingerprint(request, params)));
+    return answer(provider.create(create, key, fingerprint(request, params)));
   }
 
   @PostMapping("/{id}/capture")
@@ -58,7 +68,7 @@ class PaymentIntentController {
       @RequestHeader(name = IDEMPOTENCY_KEY, required = false) @Nullable String key,
       HttpServletRequest request) {
     String amountToCapture = params.getFirst("amount_to_capture");
-    return PaymentIntentJson.of(
+    return answer(
         provider.capture(
             id,
             amountToCapture == null ? null : amount(amountToCapture),
@@ -72,7 +82,17 @@ class PaymentIntentController {
       @RequestParam MultiValueMap<String, String> params,
       @RequestHeader(name = IDEMPOTENCY_KEY, required = false) @Nullable String key,
       HttpServletRequest request) {
-    return PaymentIntentJson.of(provider.cancel(id, key, fingerprint(request, params)));
+    return answer(provider.cancel(id, key, fingerprint(request, params)));
+  }
+
+  private static PaymentIntentJson answer(PaymentIntent intent) {
+    log.info(
+        "Payment intent {} is {}, held {}, received {}",
+        intent.id(),
+        intent.status(),
+        intent.amountCapturable(),
+        intent.amountReceived());
+    return PaymentIntentJson.of(intent);
   }
 
   private static String required(MultiValueMap<String, String> params, String name) {
