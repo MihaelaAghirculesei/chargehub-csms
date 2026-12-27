@@ -18,6 +18,7 @@ import io.github.mihaelaaghirculesei.ocpp.message.RemoteStopTransactionResponse;
 import io.github.mihaelaaghirculesei.ocpp.message.StartTransactionRequest;
 import io.github.mihaelaaghirculesei.ocpp.message.StartTransactionResponse;
 import io.github.mihaelaaghirculesei.ocpp.message.StatusNotificationRequest;
+import io.github.mihaelaaghirculesei.ocpp.message.StopTransactionRequest;
 import io.github.mihaelaaghirculesei.ocpp.message.StopTransactionResponse;
 import io.github.mihaelaaghirculesei.ocpp.payload.Action;
 import io.github.mihaelaaghirculesei.simulator.chargepoint.CsmsConnection.Command;
@@ -266,7 +267,7 @@ public final class ChargePoint {
         // A session that started offline knows only the provisional id of its transaction.
         Object sent = offlineQueue == null ? request : offlineQueue.withRealId(request);
         T answer = ChargePoint.this.call(connection, action, sent, responseType);
-        remember(request, answer);
+        remember(sent, answer);
         return answer;
       }
 
@@ -326,12 +327,22 @@ public final class ChargePoint {
     return answer;
   }
 
+  /**
+   * Keeps what an answer says about a tag, and logs each transaction the central system answered a
+   * start or a stop of. deploy/check-invariants.sh reads these two lines as what the charge points
+   * saw, so their wording is part of that check.
+   */
   private void remember(Object request, Object answer) {
     switch (request) {
       case AuthorizeRequest authorize when answer instanceof AuthorizeResponse authorized ->
           authorizationCache.put(authorize.idTag(), authorized.idTagInfo());
-      case StartTransactionRequest start when answer instanceof StartTransactionResponse started ->
-          authorizationCache.put(start.idTag(), started.idTagInfo());
+      case StartTransactionRequest start
+          when answer instanceof StartTransactionResponse started -> {
+        authorizationCache.put(start.idTag(), started.idTagInfo());
+        log.info("Charge point {} got transaction {}", id, started.transactionId());
+      }
+      case StopTransactionRequest stop when answer instanceof StopTransactionResponse ->
+          log.info("Charge point {} ended transaction {}", id, stop.transactionId());
       default -> {
         // Other answers say nothing about the tag.
       }
