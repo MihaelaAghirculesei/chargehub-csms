@@ -145,5 +145,8 @@ jobs:
       - name: The viewer is refused a command, the operator starts and stops a charge
         run: deploy/check-api.sh 180
 
+      - name: Nothing was lost or doubled, compared with what the charge points and the provider saw
+        run: deploy/check-invariants.sh
+
       - if: ${{ failure() }}
         run: docker compose -f deploy/docker-compose.yml --profile sim logs
