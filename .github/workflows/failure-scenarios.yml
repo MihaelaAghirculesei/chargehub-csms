@@ -1,0 +1,32 @@
+name: Failure scenarios
+
+# Each scenario breaks a part of the running demo and ends with the invariant checker
+# (docs/adr/0033). They take minutes each, so they run every night and on demand, not on every
+# pull request.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  kill-central-system:
+    name: kill the central system
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/start-demo
+
+      - name: Kill the central system while sessions charge, then check that nothing was lost
+        run: deploy/scenarios/kill-central-system.sh 20 10
+
+      - if: ${{ failure() }}
+        run: docker compose -f deploy/docker-compose.yml --profile sim logs
