@@ -25,7 +25,7 @@ archunit = "1.4.2"
 jspecify = "1.0.1"
 sonarqube = "7.6.0.18749"
 # Each release pins the Stripe API version it speaks; upgrading it is upgrading the API.
-stripe = "34.2.0"
+stripe = "35.0.0"
 
 [libraries]
 # Versions come from the Spring Boot BOM.

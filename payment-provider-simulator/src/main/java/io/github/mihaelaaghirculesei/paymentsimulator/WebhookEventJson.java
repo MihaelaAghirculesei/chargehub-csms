@@ -17,7 +17,7 @@ record WebhookEventJson(
     String type) {
 
   // The version of the Stripe SDK the central system uses, so it reads the event as its own.
-  static final String API_VERSION = "2026-11-18.endive";
+  static final String API_VERSION = "2026-12-16.endive";
 
   record Data(PaymentIntentJson object) {}
 
