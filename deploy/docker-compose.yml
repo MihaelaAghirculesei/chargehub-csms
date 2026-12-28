@@ -61,7 +61,7 @@ services:
   # and needs no Stripe account (ADR 0025). The dev profile points the central system at it when it
   # runs on the host with bootRun; the containers below use the payment provider simulator.
   stripe-mock:
-    image: stripe/stripe-mock:v0.207.0@sha256:aa542a16527a73c5f81a10d3654fa7a1dd5cb46b51606f8c0c05cf7e8b814484
+    image: stripe/stripe-mock:v0.208.0@sha256:ecaee43a151c7313ada1c02db1ef299da6b0d1cee8f0b9414a8ac1df980c5dbf
     ports:
       - "127.0.0.1:12111:12111"
 
