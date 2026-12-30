@@ -44,7 +44,14 @@ point is not connected.
 - The job reads every outstanding publication, not a batch of failed ones. A batch filled with
   events that used up their attempts would hide the ones still due. The table holds only
   outstanding work, so it stays small.
-- The waits and the limit are settings under `chargehub.events.redelivery`.
+- A listener that fails while the database is away often cannot record its failure either: the
+  same outage that broke the listener breaks the update. Its publication then looks in flight
+  forever. The staleness monitor of Spring Modulith marks a publication failed when it has been
+  published for over a minute, or processing or claimed for over five minutes, without an end.
+  From there it is delivered again like any failed one. The database restart scenario found this
+  case: one charge detail record was missing after the database came back.
+- The waits and the limit are settings under `chargehub.events.redelivery`, the ages under
+  `spring.modulith.events.staleness`.
 
 ## Consequences
 
@@ -55,7 +62,9 @@ point is not connected.
   in the log.
 - Bad: a listener can now run again while the application runs, not only after a start. Every
   listener must stay safe to repeat, as ADR 0022 already requires.
-- Bad: if an instance dies after it claimed a publication and before the listener ends, that
-  publication waits for the next start of an instance.
+- Good: a publication claimed by an instance that then died is marked failed after five minutes
+  and delivered by another one.
+- Bad: a listener that runs for longer than these ages is delivered a second time while it still
+  runs. Ours take seconds, and every listener is safe to repeat.
 - Bad: after the last attempt an event still needs a restart. A real deployment would alert on
   the error and on the number of failed publications.
