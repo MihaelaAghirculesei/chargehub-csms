@@ -30,7 +30,8 @@ spring:
   modulith:
     events:
       # An event a listener has not completed, because the application stopped or the listener
-      # failed, is delivered again at the next start (docs/adr/0022).
+      # failed, is delivered again at the next start (docs/adr/0022). A failed one is also
+      # delivered again while the application runs, see chargehub.events.redelivery (0034).
       republish-outstanding-events-on-restart: true
       # A completed publication has served its purpose; deleting it keeps the table to the
       # outstanding ones.
