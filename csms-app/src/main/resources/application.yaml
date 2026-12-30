@@ -42,6 +42,14 @@ spring:
       # A completed publication has served its purpose; deleting it keeps the table to the
       # outstanding ones.
       completion-mode: delete
+      # A listener that fails while the database is away cannot record its failure either, and
+      # its publication would look in flight forever. Past these ages it is marked failed, and
+      # delivered again like any failed one (docs/adr/0034). Longer than a listener ever takes.
+      staleness:
+        published: 1m
+        processing: 5m
+        resubmitted: 5m
+        check-interval: 30s
 
 springdoc:
   # Every response body of the API is JSON; without it the document says any media type.
