@@ -64,9 +64,12 @@ updates:
       - dependency-name: "com.tngtech.archunit*"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
-  # Updates the pinned SHAs and their version comments.
+  # Updates the pinned SHAs and their version comments, in the workflows and in the local
+  # composite actions, which `directory: /` alone does not cover.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
       day: monday
