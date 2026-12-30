@@ -4,6 +4,12 @@ spring:
   threads:
     virtual:
       enabled: true
+  datasource:
+    hikari:
+      # A request that needs the database fails after 5 s when the database is away, instead of
+      # the default 30 s. Charge points get their error, and the readiness probe its answer, while
+      # it still matters. Hikari counts in milliseconds.
+      connection-timeout: 5000
   jpa:
     # No lazy loading during view rendering: queries stay inside the transaction that needs them.
     open-in-view: false
@@ -64,3 +70,9 @@ management:
       # balancers need them too: readiness is false while starting and while shutting down.
       probes:
         enabled: true
+      group:
+        readiness:
+          # Without the database this instance can only fail requests, so a load balancer should
+          # send them elsewhere. Liveness leaves it out: restarting the application does not bring
+          # the database back.
+          include: readinessState,db
