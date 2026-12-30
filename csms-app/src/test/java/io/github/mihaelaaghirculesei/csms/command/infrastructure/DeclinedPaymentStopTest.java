@@ -10,6 +10,7 @@ import io.github.mihaelaaghirculesei.csms.payment.infrastructure.FakePaymentGate
 import io.github.mihaelaaghirculesei.ocpp.frame.Call;
 import io.github.mihaelaaghirculesei.ocpp.frame.FrameCodec;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -26,8 +27,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** From a card declined at the start of a session to the remote stop its charge point receives. */
-// Each test uses its own station and tag: the database is shared with the other test classes.
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+// Each test uses its own station and tag: the database is shared with the other test classes. A
+// failed stop is delivered again within a second, not after the default wait.
+@SpringBootTest(
+    webEnvironment = WebEnvironment.RANDOM_PORT,
+    properties = {
+      "chargehub.events.redelivery.first-delay=500ms",
+      "chargehub.events.redelivery.check-interval=200ms"
+    })
 @Import({TestcontainersConfiguration.class, FakePaymentGateway.class})
 class DeclinedPaymentStopTest {
 
@@ -86,18 +93,28 @@ class DeclinedPaymentStopTest {
     }
   }
 
-  /** Delivered again at the next start, the stop then reaches a station that came back. */
+  /** Delivered again while the application runs, the stop reaches a station that came back. */
   @Test
-  void keepsTheStopOutstandingWhileTheStationIsNotConnected() throws Exception {
+  void sendsTheStopOnceTheStationIsConnectedAgain() throws Exception {
     int transactionId;
     try (TestChargePoint station = booted("DECLINED-STOP-4")) {
       transactionId = start(station, "DECLINED-STOP-4");
     }
 
     publish(new PaymentDeclined(transactionId, "DECLINED-STOP-4", "insufficient_funds"));
-
     await().atMost(WAIT).until(() -> failed(transactionId) == 1);
-    assertThat(command(transactionId)).containsEntry("status", "FAILED");
+    assertThat(statuses(transactionId)).containsExactly("FAILED");
+
+    try (TestChargePoint station = booted("DECLINED-STOP-4")) {
+      Call call = (Call) codec.decode(Objects.requireNonNull(station.nextFrame(WAIT)));
+      assertThat(call.action()).isEqualTo("RemoteStopTransaction");
+      assertThat(call.payload().path("transactionId").intValue()).isEqualTo(transactionId);
+      station.send("[3,\"" + call.messageId() + "\",{\"status\":\"Accepted\"}]");
+
+      await().atMost(WAIT).until(() -> statuses(transactionId).contains("ACCEPTED"));
+      assertThat(statuses(transactionId)).containsExactly("FAILED", "ACCEPTED");
+      await().atMost(WAIT).until(() -> outstanding(transactionId) == 0);
+    }
   }
 
   private void accept(String idTag, String customerId) {
@@ -120,6 +137,14 @@ class DeclinedPaymentStopTest {
         .param(transactionId)
         .query()
         .singleRow();
+  }
+
+  private List<String> statuses(int transactionId) {
+    return jdbc.sql(
+            "select status from remote_command where transaction_id = ? order by requested_at")
+        .param(transactionId)
+        .query(String.class)
+        .list();
   }
 
   private long commands(int transactionId) {
